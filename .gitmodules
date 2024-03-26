@@ -1,0 +1,3 @@
+[submodule "frost-reference-impl"]
+	path = frost-reference-impl
+	url = https://github.com/FROST-NIST/frost-reference-impl
