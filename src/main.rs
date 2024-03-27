@@ -56,6 +56,12 @@ async fn coordinator() {
         parties.push(socket);
     }
 
+    // start the signing once
+    join_all(parties.iter_mut().map(|sock| async {
+        write_packet(sock, b"sign").await;
+    }))
+    .await;
+
     // round 1: collect commitments
     eprintln!("Send commitments");
     let comms = join_all(
@@ -87,43 +93,88 @@ async fn coordinator() {
         read_packet(sock).await
     }))
     .await;
-    let partial_sigs = std::collections::BTreeMap::from_iter(partial_sigs.into_iter().enumerate().map(|(i, psig)| {
-        let iden = frost::Identifier::derive(&i.to_le_bytes()).unwrap();
-        let psig: frost::round2::SignatureShare = serde_json::from_slice(&psig).unwrap();
-        (iden, psig)
-    }));
+    let partial_sigs = std::collections::BTreeMap::from_iter(
+        partial_sigs.into_iter().enumerate().map(|(i, psig)| {
+            let iden = frost::Identifier::derive(&i.to_le_bytes()).unwrap();
+            let psig: frost::round2::SignatureShare = serde_json::from_slice(&psig).unwrap();
+            (iden, psig)
+        }),
+    );
 
     let signing_package = frost::SigningPackage::new(comms, message);
     let public_key_package = std::fs::read("temp-keys/public.json").unwrap();
     let public_key_package: frost::keys::PublicKeyPackage =
         serde_json::from_slice(&public_key_package).unwrap();
     let signature = frost::aggregate(&signing_package, &partial_sigs, &public_key_package).unwrap();
-    public_key_package.verifying_key().verify(message, &signature).unwrap();
+    public_key_package
+        .verifying_key()
+        .verify(message, &signature)
+        .unwrap();
     eprintln!("Signature is valid");
+
+    // Collect and show protocol time for each party
+    let times = join_all(
+        parties
+            .iter_mut()
+            .map(|sock| async { read_packet(sock).await }),
+    )
+    .await;
+    let time = times
+        .into_iter()
+        .map(|json| serde_json::from_slice::<std::time::Duration>(&json).unwrap())
+        .sum::<std::time::Duration>()
+        / u32::from(T);
+    eprintln!("Average time: {} microsecs", time.as_micros());
+
+    join_all(parties.iter_mut().map(|sock| async {
+        write_packet(sock, b"stop").await;
+    }))
+    .await;
 }
 
 async fn party(key_package: frost::keys::KeyPackage) {
-    let mut sock = TcpStream::connect("127.0.0.1:1337".to_owned())
+    let mut socket = TcpStream::connect("127.0.0.1:1337".to_owned())
         .await
         .unwrap();
-    let mut rng = rand::rngs::OsRng;
 
-    // round 1: generate commitment
-    let (nonces, commitments) = frost::round1::commit(key_package.signing_share(), &mut rng);
-    let data = serde_json::to_vec(&commitments).unwrap();
-    eprintln!("Send commitment to coordinator");
-    write_packet(&mut sock, &data).await;
-    // receive commitments
-    eprintln!("Receive commitments from other parties via coordinator");
-    let comms = read_packet(&mut sock).await;
-    let comms = serde_json::from_slice(&comms).unwrap();
+    async fn signing_pipeline(sock: &mut TcpStream, key_package: &frost::keys::KeyPackage) {
+        let mut rng = rand::rngs::OsRng;
+        // start timer
+        let start = std::time::Instant::now();
 
-    // round 2: send partial signature for message
-    let message = read_packet(&mut sock).await;
-    let signing_package = frost::SigningPackage::new(comms, &message);
-    let psig = frost::round2::sign(&signing_package, &nonces, &key_package).unwrap();
-    let psig = serde_json::to_vec(&psig).unwrap();
-    write_packet(&mut sock, &psig).await;
+        // round 1: generate commitment
+        let (nonces, commitments) = frost::round1::commit(key_package.signing_share(), &mut rng);
+        let data = serde_json::to_vec(&commitments).unwrap();
+        eprintln!("Send commitment to coordinator");
+        write_packet(sock, &data).await;
+        // receive commitments
+        eprintln!("Receive commitments from other parties via coordinator");
+        let comms = read_packet(sock).await;
+        let comms = serde_json::from_slice(&comms).unwrap();
+
+        // round 2: send partial signature for message
+        let message = read_packet(sock).await;
+        let signing_package = frost::SigningPackage::new(comms, &message);
+        let psig = frost::round2::sign(&signing_package, &nonces, key_package).unwrap();
+        let psig = serde_json::to_vec(&psig).unwrap();
+        write_packet(sock, &psig).await;
+
+        // stop timer
+        let elapsed = start.elapsed();
+        // send to coordinator to aggregate
+        let time = serde_json::to_vec(&elapsed).unwrap();
+        write_packet(sock, &time).await;
+    }
+
+    loop {
+        let command = read_packet(&mut socket).await;
+        if command == b"sign" {
+            signing_pipeline(&mut socket, &key_package).await;
+        } else {
+            eprintln!("Got command {:?}", command);
+            break;
+        }
+    }
 }
 
 async fn read_packet(socket: &mut TcpStream) -> ByteBuf {
