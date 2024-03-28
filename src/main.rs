@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use futures::future::join_all;
 use tokio::net::TcpStream;
 
@@ -55,20 +53,18 @@ async fn coordinator(t: u16) {
     async fn signing_pipeline(
         parties: &mut [TcpStream],
         idens: &[frost::Identifier],
-        network_delay: Duration,
-    ) -> Duration {
+    ) -> (usize, usize) {
         let message = b"foobar";
+
+        let mut total_bytes_recv = 0_usize;
+        let mut total_bytes_sent = 0_usize;
 
         // start the signing once
         join_all(parties.iter_mut().map(|sock| async {
             write_packet(sock, b"sign").await;
-            write_packet(sock, &serde_json::to_vec(&network_delay).unwrap()).await;
             write_packet(sock, message).await;
         }))
         .await;
-
-        // start timer
-        let start = std::time::Instant::now();
 
         // round 1: collect commitments
         let comms = join_all(
@@ -77,6 +73,7 @@ async fn coordinator(t: u16) {
                 .map(|sock| async { read_packet(sock).await }),
         )
         .await;
+        total_bytes_recv += comms.iter().map(|b| b.len()).sum::<usize>();
         // make a map for library
         let comms =
             std::collections::BTreeMap::from_iter(comms.iter().enumerate().map(|(i, comm)| {
@@ -92,6 +89,7 @@ async fn coordinator(t: u16) {
             write_packet(sock, &comms_bytes).await;
         }))
         .await;
+        total_bytes_sent += comms_bytes.len() * parties.len();
 
         // round 2: collect partial signatures for the message
         let partial_sigs = join_all(
@@ -100,6 +98,7 @@ async fn coordinator(t: u16) {
                 .map(|sock| async { read_packet(sock).await }),
         )
         .await;
+        total_bytes_recv += partial_sigs.iter().map(|b| b.len()).sum::<usize>();
         let partial_sigs = std::collections::BTreeMap::from_iter(
             partial_sigs.into_iter().enumerate().map(|(i, psig)| {
                 let iden = idens[i];
@@ -120,9 +119,7 @@ async fn coordinator(t: u16) {
             .unwrap();
         // signature is valid
 
-        // finish timer
-        let time = start.elapsed();
-        time
+        (total_bytes_sent, total_bytes_recv)
     }
 
     let mut parties = Vec::with_capacity(usize::from(t));
@@ -135,18 +132,17 @@ async fn coordinator(t: u16) {
         idens.push(iden);
     }
 
-    println!("ping,avg_time");
-    for delay in [0, 5, 10, 20, 50, 100, 150, 250, 500, 1000] {
-        let network_delay = Duration::from_millis(delay);
-        // stupid async, can't map with a captured mutable reference
-        let mut times = Vec::new();
-        for _ in 0..5 {
-            let time = signing_pipeline(&mut parties, &idens, network_delay).await;
-            times.push(time);
-        }
-        let time = times.into_iter().sum::<Duration>() / 5;
-        println!("{},{}", delay, time.as_millis());
+    // stupid async, can't map with a captured mutable reference
+    let mut sizes_sent = Vec::new();
+    let mut sizes_recv = Vec::new();
+    for _ in 0..5 {
+        let (total_sent, total_recv) = signing_pipeline(&mut parties, &idens).await;
+        sizes_sent.push(total_sent);
+        sizes_recv.push(total_recv);
     }
+    let avg_sent = sizes_sent.into_iter().sum::<usize>() / 5;
+    let avg_recv = sizes_recv.into_iter().sum::<usize>() / 5;
+    println!("{},{},{}", t, avg_sent, avg_recv);
 
     join_all(parties.iter_mut().map(|sock| async {
         write_packet(sock, b"stop").await;
@@ -162,7 +158,7 @@ async fn party(key_package: frost::keys::KeyPackage) {
     let iden_bytes = serde_json::to_vec(iden).unwrap();
     write_packet(&mut socket, &iden_bytes).await;
 
-    async fn signing_pipeline(sock: &mut TcpStream, key_package: &frost::keys::KeyPackage, network_delay: Duration) {
+    async fn signing_pipeline(sock: &mut TcpStream, key_package: &frost::keys::KeyPackage) {
         /*
           |      msg
         0 | P <-------  C
@@ -180,9 +176,6 @@ async fn party(key_package: frost::keys::KeyPackage) {
         // receive message to sign
         let message = read_packet(sock).await;
 
-        // simulate network delay
-        tokio::time::sleep(network_delay).await;
-
         // round 1: generate commitment
         let (nonces, commitments) = frost::round1::commit(key_package.signing_share(), &mut rng);
         let data = serde_json::to_vec(&commitments).unwrap();
@@ -190,9 +183,6 @@ async fn party(key_package: frost::keys::KeyPackage) {
         // receive commitments
         let comms = read_packet(sock).await;
         let comms = serde_json::from_slice(&comms).unwrap();
-
-        // simulate network delay
-        tokio::time::sleep(network_delay).await;
 
         // round 2: send partial signature for message
         let signing_package = frost::SigningPackage::new(comms, &message);
@@ -204,9 +194,7 @@ async fn party(key_package: frost::keys::KeyPackage) {
     loop {
         let command = read_packet(&mut socket).await;
         if command == b"sign" {
-            let network_delay = read_packet(&mut socket).await;
-            let network_delay = serde_json::from_slice(&network_delay).unwrap();
-            signing_pipeline(&mut socket, &key_package, network_delay).await;
+            signing_pipeline(&mut socket, &key_package).await;
         } else if command == b"stop" {
             break;
         } else {
