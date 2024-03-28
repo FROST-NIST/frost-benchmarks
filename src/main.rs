@@ -84,6 +84,8 @@ async fn coordinator(t: u16) {
 
         // Simulate network delay
         /*
+          |      msg
+        0 | P <-------  C
           |     comm
         1 | P  -------> C
           |     comms
@@ -91,7 +93,7 @@ async fn coordinator(t: u16) {
           |     presig
         3 | P  -------> C
         */
-        // A party can only observe its protocol execution from 1 to 3 and
+        // A party can only observe its protocol execution from 0 to 3 and
         // doesn't get read receipt on 3. So the only network delays that affect
         // measured protocol execution time are on sends 1 and 2, which go to
         // and from coordinator respectively. Thus network_delay means ping
@@ -155,7 +157,7 @@ async fn coordinator(t: u16) {
         idens.push(iden);
     }
 
-    println!("network_delay,avg_time");
+    println!("ping,avg_time");
     for delay in [0, 5, 10, 20, 50, 100, 150, 250, 500, 1000] {
         let network_delay = Duration::from_millis(delay);
         // stupid async, can't map with a captured mutable reference
