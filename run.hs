@@ -14,7 +14,7 @@ import System.Directory (listDirectory)
 benchmark = "./target/release/frost-online-benchmark"
 
 main = do
-    writeFile "network-size.csv" "t,avg_bytes_sent,avg_bytes_recvd\n"
+    writeFile "max-memory.csv" "t,avg_max_bytes_used\n"
     forM_ [3, 5 .. 101] $ \n -> do
         -- generate keys
         let t = n `div` 2 + 1
@@ -22,7 +22,7 @@ main = do
         exe benchmark "keygen" (show n) (show t)
         keys <- listDirectory "temp-keys" >>= pure . take t . map ("temp-keys/" <>) . filter (/= "public.json")
         -- run protocol
-        let output = Append "network-size.csv"
+        let output = Append "max-memory.csv"
         let runCoordinator = exe benchmark "coordinator" (show t) &> output >> pure ()
         withAsync runCoordinator $ \c -> do
             -- wait some time for server to start

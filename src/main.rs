@@ -1,3 +1,5 @@
+use std::sync::atomic::Ordering;
+
 use futures::future::join_all;
 use tokio::net::TcpStream;
 
@@ -53,11 +55,8 @@ async fn coordinator(t: u16) {
     async fn signing_pipeline(
         parties: &mut [TcpStream],
         idens: &[frost::Identifier],
-    ) -> (usize, usize) {
+    ) -> usize {
         let message = b"foobar";
-
-        let mut total_bytes_recv = 0_usize;
-        let mut total_bytes_sent = 0_usize;
 
         // start the signing once
         join_all(parties.iter_mut().map(|sock| async {
@@ -73,7 +72,6 @@ async fn coordinator(t: u16) {
                 .map(|sock| async { read_packet(sock).await }),
         )
         .await;
-        total_bytes_recv += comms.iter().map(|b| b.len()).sum::<usize>();
         // make a map for library
         let comms =
             std::collections::BTreeMap::from_iter(comms.iter().enumerate().map(|(i, comm)| {
@@ -89,7 +87,6 @@ async fn coordinator(t: u16) {
             write_packet(sock, &comms_bytes).await;
         }))
         .await;
-        total_bytes_sent += comms_bytes.len() * parties.len();
 
         // round 2: collect partial signatures for the message
         let partial_sigs = join_all(
@@ -98,7 +95,6 @@ async fn coordinator(t: u16) {
                 .map(|sock| async { read_packet(sock).await }),
         )
         .await;
-        total_bytes_recv += partial_sigs.iter().map(|b| b.len()).sum::<usize>();
         let partial_sigs = std::collections::BTreeMap::from_iter(
             partial_sigs.into_iter().enumerate().map(|(i, psig)| {
                 let iden = idens[i];
@@ -119,7 +115,12 @@ async fn coordinator(t: u16) {
             .unwrap();
         // signature is valid
 
-        (total_bytes_sent, total_bytes_recv)
+        let all_alloc_stats = join_all(
+            parties
+                .iter_mut()
+                .map(|sock| async { serde_json::from_slice(&read_packet(sock).await).unwrap() }),
+        ).await;
+        all_alloc_stats.into_iter().map(|(_, _, m): (usize, usize, usize)| m).sum::<usize>() / idens.len()
     }
 
     let mut parties = Vec::with_capacity(usize::from(t));
@@ -133,16 +134,13 @@ async fn coordinator(t: u16) {
     }
 
     // stupid async, can't map with a captured mutable reference
-    let mut sizes_sent = Vec::new();
-    let mut sizes_recv = Vec::new();
+    let mut all_maxs = Vec::new();
     for _ in 0..5 {
-        let (total_sent, total_recv) = signing_pipeline(&mut parties, &idens).await;
-        sizes_sent.push(total_sent);
-        sizes_recv.push(total_recv);
+        let max_bytes = signing_pipeline(&mut parties, &idens).await;
+        all_maxs.push(max_bytes);
     }
-    let avg_sent = sizes_sent.into_iter().sum::<usize>() / 5;
-    let avg_recv = sizes_recv.into_iter().sum::<usize>() / 5;
-    println!("{},{},{}", t, avg_sent, avg_recv);
+    let avg_max = all_maxs.into_iter().sum::<usize>() / 5;
+    println!("{},{}", t, avg_max);
 
     join_all(parties.iter_mut().map(|sock| async {
         write_packet(sock, b"stop").await;
@@ -180,6 +178,7 @@ async fn party(key_package: frost::keys::KeyPackage) {
         let (nonces, commitments) = frost::round1::commit(key_package.signing_share(), &mut rng);
         let data = serde_json::to_vec(&commitments).unwrap();
         write_packet(sock, &data).await;
+        drop(data);
         // receive commitments
         let comms = read_packet(sock).await;
         let comms = serde_json::from_slice(&comms).unwrap();
@@ -189,6 +188,14 @@ async fn party(key_package: frost::keys::KeyPackage) {
         let psig = frost::round2::sign(&signing_package, &nonces, key_package).unwrap();
         let psig = serde_json::to_vec(&psig).unwrap();
         write_packet(sock, &psig).await;
+
+        drop(psig);
+        drop(signing_package);
+        drop(nonces);
+
+        let alloc_stats = COUNTING.stats();
+        let stats = serde_json::to_vec(&alloc_stats).unwrap();
+        write_packet(sock, &stats).await;
     }
 
     loop {
@@ -223,3 +230,63 @@ async fn write_packet(socket: &mut TcpStream, data: &[u8]) {
     socket.write_all(&size.to_le_bytes()).await.unwrap();
     socket.write_all(data).await.unwrap();
 }
+
+struct CountingAlloc {
+    inner: std::alloc::System,
+    total_allocated: std::sync::atomic::AtomicUsize,
+    current_allocated: std::sync::atomic::AtomicUsize,
+    max_allocated: std::sync::atomic::AtomicUsize,
+}
+
+impl CountingAlloc {
+    const fn new() -> Self {
+        Self {
+            inner: std::alloc::System,
+            total_allocated: std::sync::atomic::AtomicUsize::new(0),
+            current_allocated: std::sync::atomic::AtomicUsize::new(0),
+            max_allocated: std::sync::atomic::AtomicUsize::new(0),
+        }
+    }
+    fn on_alloc(&self, size: usize) {
+        self.total_allocated.fetch_add(size, Ordering::Relaxed);
+        let old = self.current_allocated.fetch_add(size, Ordering::AcqRel);
+        let current = old + size;
+        self.max_allocated.fetch_max(current, Ordering::Release);
+    }
+    fn stats(&self) -> (usize, usize, usize) {
+        (
+            self.total_allocated.load(Ordering::Relaxed),
+            self.current_allocated.load(Ordering::Relaxed),
+            self.max_allocated.load(Ordering::Relaxed),
+        )
+    }
+}
+
+unsafe impl std::alloc::GlobalAlloc for CountingAlloc {
+    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+        self.on_alloc(layout.size());
+
+        self.inner.alloc(layout)
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
+        self.current_allocated
+            .fetch_sub(layout.size(), Ordering::Relaxed);
+        self.inner.dealloc(ptr, layout)
+    }
+
+    unsafe fn alloc_zeroed(&self, layout: std::alloc::Layout) -> *mut u8 {
+        self.on_alloc(layout.size());
+        self.inner.alloc_zeroed(layout)
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: std::alloc::Layout, new_size: usize) -> *mut u8 {
+        self.current_allocated
+            .fetch_sub(layout.size(), Ordering::Relaxed);
+        self.on_alloc(new_size);
+        self.inner.realloc(ptr, layout, new_size)
+    }
+}
+
+#[global_allocator]
+static COUNTING: CountingAlloc = CountingAlloc::new();
