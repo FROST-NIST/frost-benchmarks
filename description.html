@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+body {
+  width: 1000px;
+  margin: auto;
+  font-size: 20px;
+}
+</style>
+</head>
+<body>
+
+<h1> Measurements summary </h1>
+
+<p>
+Measurements performed by running a protocol several times within one
+process. All data points for equal parameters are averaged between signers
+and between runs.
+</p>
+<p>
+All parties run locally on the same machine, and communicate via TCP sockets on
+localhost with a simple minimal-overhead dataframe protocol. Parties
+communicate to a single coordinator, which coordinates the protocol and relays
+broadcast messages.
+</p>
+
+<p>
+Network communication scheme:
+<pre style="font-type: monospace">
+  |      msg
+0 | P &lt;-------  C
+  |     comm
+1 | P  -------&gt; C
+  |     comms
+2 | P &lt;-------  C
+  |     presig
+3 | P  -------&gt; C
+</pre>
+
+Network delay is introduced in the coordinator as a <i>network_delay</i>
+parameter. In each communication round, coordinator first gathers all the
+messages from each party, waits for <i>network_delay</i> milliseconds, then
+sends the next message to each party.
+</p>
+
+<h3> Protocol execution time measured by party </h3>
+
+<p>
+A party can only observe its protocol execution from 0 to 3 and doesn't get
+read receipt on 3. So the only network delays that affect measured protocol
+execution time are on sends 1 and 2, which go to and from coordinator
+respectively. Thus network_delay really means response delay.
+<figure>
+  <img src=./party-measurements.png>
+</figure>
+</p>
+
+<h3> Protocol execution time measured by coordinator </h3>
+
+<p>
+Similarly to party measurements, but we add delays to the party before
+responding in 0-1 and 2-3.
+<figure>
+  <img src=./coordinator-delay-measurements.png>
+</figure>
+</p>
+
+<h3> Total data transferred during protocol </h3>
+
+<p>
+Measured on coordinator by recording the size of packets received and sent to
+every party. Only messages relevant to the protocol are counted (not status
+messages). In case of broadcast messages, counts size of data sent to each
+party.
+<figure>
+  <img src=./coordinator-measurements.png>
+</figure>
+</p>
+
+<h3> Memory usage by parties </h3>
+
+<p>
+For rust implementation, measured by replacing the default allocator with a
+memory-counting one. Then the maximum concurrently allocated size during
+execution is written down.
+<figure>
+  <img src=./memory-measurements.png>
+</figure>
+</p>
+
+</body>
+</html>
