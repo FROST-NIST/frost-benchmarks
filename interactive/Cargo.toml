@@ -6,7 +6,7 @@ edition = "2021"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-frost-ed25519 = { path = "frost-reference-impl/frost-ed25519/" }
+frost-ed25519 = { path = "../frost-reference-impl/frost-ed25519/" }
 
 futures = { version = "0.3" }
 rand = "0.8"
