@@ -34,6 +34,7 @@ async fn main() {
         let skeys = identifiers.iter().map(|id| (id, &skeys[id]));
 
         let pkeys = serde_json::to_string_pretty(&pkeys).unwrap();
+        let _ = std::fs::create_dir("temp-keys");
         std::fs::write("temp-keys/public.json", pkeys).unwrap();
         for (i, key) in skeys.enumerate() {
             let key = key.1;

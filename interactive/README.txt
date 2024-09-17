@@ -9,31 +9,34 @@ The protocol takes place between several parties and one coordinator. The
 coordinator sends the signing requests to parties, and it relays their messages
 to each other.
 
+Compiling
+---------
+
+Compile the benchmark binary:
+
+```
+cargo build --release
+```
+
 Running everything manually
 ---------------------------
-
-Each participant is spawned as a separate process. To run the coordinator, use:
-
-    ./target/release/frost-online-benchmark coordinator [subcommand] [t]
-
-This will create a TCP server listening on localhost port 1337. As soon as t
-parties are connected, it will send multiple commands to them to carry out a
-signing protocol and will record benchmarks of performance, averaging them over
-each party and each run. The result is printed out in CSV format.
-
-To start a party:
-
-    ./target/release/frost-online-benchmark party [key]
-
-This will attempt to connect to 127.0.0.1:1337 and will await commands from the
-coordinator.
 
 To generate the keys:
 
     ./target/release/frost-online-benchmark keygen [n] [t]
 
-This will generate keys in `temp-keys/`. These are to be supplied to signers on
-startup.
+Where `[n]` is the number of participants and `[t]` is the threshold. This will
+generate keys in `temp-keys/`. These are to be supplied to signers on startup.
+
+Each participant is spawned as a separate process. To run the coordinator, use:
+
+    ./target/release/frost-online-benchmark coordinator [subcommand] [t]
+
+Where `[subcommand]` is one of the listed below, and `[t]` is the threshold.
+This will create a TCP server listening on localhost port 1337. As soon as t
+parties are connected, it will send multiple commands to them to carry out a
+signing protocol and will record benchmarks of performance, averaging them over
+each party and each run. The result is printed out in CSV format.
 
 The available subcommands to the coordinator are:
 
@@ -46,6 +49,15 @@ The available subcommands to the coordinator are:
 * `transfer` - record the data received and transmitted to all parties.
 
 * `memory` - record the memory allocated by each party.
+
+To start a party:
+
+    ./target/release/frost-online-benchmark party [key]
+
+Where `[key]` is the path of a key file produced with the `keygen` command. This
+will attempt to connect to 127.0.0.1:1337 and will await commands from the
+coordinator.
+
 
 Using a script to automate benchmarks
 -------------------------------------
@@ -61,7 +73,9 @@ need its non-base dependencies of `shh` and `async`:
 
     runhaskell ./run.hs [subcommand]
 
-Or if you have nix, you can run it directly with:
+Or if you have nix (see [install
+instructions](https://nix.dev/manual/nix/2.18/installation/installing-binary)),
+you can run it directly with:
 
     ./run.hs [subcommand]
 
