@@ -52,16 +52,10 @@ async fn coordinator(t: u16) {
         .await
         .unwrap();
 
-    async fn signing_pipeline(
-        parties: &mut [TcpStream],
-        idens: &[frost::Identifier],
-    ) -> usize {
-        let message = b"foobar";
-
+    async fn signing_pipeline(parties: &mut [TcpStream], idens: &[frost::Identifier]) -> usize {
         // start the signing once
         join_all(parties.iter_mut().map(|sock| async {
             write_packet(sock, b"sign").await;
-            write_packet(sock, message).await;
         }))
         .await;
 
@@ -80,9 +74,11 @@ async fn coordinator(t: u16) {
                     serde_json::from_slice(&comm).unwrap();
                 (iden, comm)
             }));
+        let message = b"foobar";
+        let comms_and_message = (comms, message);
 
         // send the commitments to everyone
-        let comms_bytes = serde_json::to_vec(&comms).unwrap();
+        let comms_bytes = serde_json::to_vec(&comms_and_message).unwrap();
         join_all(parties.iter_mut().map(|sock| async {
             write_packet(sock, &comms_bytes).await;
         }))
@@ -103,6 +99,7 @@ async fn coordinator(t: u16) {
             }),
         );
 
+        let comms = comms_and_message.0;
         let signing_package = frost::SigningPackage::new(comms, message);
         let public_key_package = std::fs::read("temp-keys/public.json").unwrap();
         let public_key_package: frost::keys::PublicKeyPackage =
@@ -119,8 +116,13 @@ async fn coordinator(t: u16) {
             parties
                 .iter_mut()
                 .map(|sock| async { serde_json::from_slice(&read_packet(sock).await).unwrap() }),
-        ).await;
-        all_alloc_stats.into_iter().map(|(_, _, m): (usize, usize, usize)| m).sum::<usize>() / idens.len()
+        )
+        .await;
+        all_alloc_stats
+            .into_iter()
+            .map(|(_, _, m): (usize, usize, usize)| m)
+            .sum::<usize>()
+            / idens.len()
     }
 
     let mut parties = Vec::with_capacity(usize::from(t));
@@ -171,17 +173,14 @@ async fn party(key_package: frost::keys::KeyPackage) {
 
         let mut rng = rand::rngs::OsRng;
 
-        // receive message to sign
-        let message = read_packet(sock).await;
-
         // round 1: generate commitment
         let (nonces, commitments) = frost::round1::commit(key_package.signing_share(), &mut rng);
         let data = serde_json::to_vec(&commitments).unwrap();
         write_packet(sock, &data).await;
         drop(data);
         // receive commitments
-        let comms = read_packet(sock).await;
-        let comms = serde_json::from_slice(&comms).unwrap();
+        let comms_and_message = read_packet(sock).await;
+        let (comms, message): (_, Vec<u8>) = serde_json::from_slice(&comms_and_message).unwrap();
 
         // round 2: send partial signature for message
         let signing_package = frost::SigningPackage::new(comms, &message);
