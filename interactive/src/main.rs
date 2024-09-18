@@ -185,14 +185,14 @@ async fn coordinator(t: u16, measurement: String) {
         if measurement == "party-delay" {
             let avg = all_measurements
                 .into_iter()
-                .map(|m| m.avg_party_time.as_millis())
+                .map(|m| m.coordinator_time.as_millis())
                 .sum::<u128>()
                 / len as u128;
             println!("{},{}", delay, avg);
         } else if measurement == "coord-delay" {
             let avg = all_measurements
                 .into_iter()
-                .map(|m| m.coordinator_time.as_millis())
+                .map(|m| m.avg_party_time.as_millis())
                 .sum::<u128>()
                 / len as u128;
             println!("{},{}", delay, avg);
