@@ -10,5 +10,6 @@ frost-ed25519 = { path = "../frost-reference-impl/frost-ed25519/" }
 
 futures = { version = "0.3" }
 rand = "0.8"
+serde = "1"
 serde_json = { version = "1", features = ["std"] }
 tokio = { version = "1", features = ["full"] }

@@ -250,6 +250,7 @@ dependencies = [
  "frost-ed25519",
  "futures",
  "rand",
+ "serde",
  "serde_json",
  "tokio",
 ]

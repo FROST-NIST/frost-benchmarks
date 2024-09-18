@@ -1,5 +1,5 @@
 #!/usr/bin/env nix-shell
-#! nix-shell -p "haskellPackages.ghcWithPackages (p: with p; [shh async])" -i runghc
+#! nix-shell -p "haskellPackages.ghcWithPackages (p: [p.shh p.async])" -i runghc
 
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE ExtendedDefaultRules #-}
@@ -9,25 +9,40 @@ import Control.Concurrent (threadDelay)
 import Control.Concurrent.Async (withAsync, wait, forConcurrently)
 import Control.Monad (forM_)
 import Data.ByteString.Lazy.Char8 (pack)
-import System.Directory (createDirectoryIfMissing, listDirectory)
+import System.Environment (getArgs)
+import System.Directory (removeDirectoryRecursive, createDirectoryIfMissing, listDirectory)
 
 benchmark = "./target/release/frost-online-benchmark"
 
 main = do
-    writeFile "max-memory.csv" "t,avg_max_bytes_used\n"
+    args <- getArgs
+    let (subcommand, csvType) = case args of
+            [cmd@"coord-delay"] -> (cmd, Left "coordinator-measurements")
+            [cmd@"party-delay"] -> (cmd, Left "party-measurements")
+            [cmd@"transfer"] -> (cmd, Right ("network-size.csv", "t,avg_bytes_sent,avg_bytes_received\n"))
+            [cmd@"memory"] -> (cmd, Right ("max-memory.csv", "t,avg_bytes_allocated\n"))
+            _ -> error "Subcommands: coord-delay party-delay transfer memory"
+    case csvType of
+        Left dirname -> createDirectoryIfMissing True dirname
+        Right (filename, header) -> writeFile filename header
     forM_ [3, 5 .. 101] $ \n -> do
         -- generate keys
         let t = n `div` 2 + 1
         putStrLn $ "Running for n=" <> show n <> ", t=" <> show t
+        removeDirectoryRecursive "temp-keys"
         createDirectoryIfMissing True "temp-keys"
         exe benchmark "keygen" (show n) (show t)
         keys <- listDirectory "temp-keys" >>= pure . take t . map ("temp-keys/" <>) . filter (/= "public.json")
         -- run protocol
-        let output = Append "max-memory.csv"
-        let runCoordinator = exe benchmark "coordinator" (show t) &> output >> pure ()
+        let output = case csvType of
+                Left dirname -> Truncate . pack $ dirname <> "/n=" <> padTo 4 (show n) <> "t=" <> show t <> ".csv"
+                Right (filename, _) -> Append . pack $ filename
+        let runCoordinator = exe benchmark "coordinator" subcommand (show t) &> output >> pure ()
         withAsync runCoordinator $ \c -> do
             -- wait some time for server to start
             threadDelay 2000
             forConcurrently keys $ \key ->
                 exe benchmark "party" key |!> prefixLines (pack key <> "| ")
             wait c
+
+padTo n s = replicate (n - length s) '0' <> s
