@@ -84,12 +84,15 @@ fn draw_commit_plot(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
     let root = SVGBackend::new(OUT, (1280, 960)).into_drawing_area();
     root.fill(&WHITE)?;
 
+    let range_y =
+        plotters::data::fitting_range(benchmarks_results.iter().map(|r| &r.mean.estimate));
+
     let mut chart = ChartBuilder::on(&root)
         .x_label_area_size(60)
         .y_label_area_size(60)
         .margin(5)
         .caption("Round 1 - Commit", ("sans-serif", 30.0))
-        .build_cartesian_2d(ids.as_slice().into_segmented(), 0f64..110f64)?;
+        .build_cartesian_2d(ids.as_slice().into_segmented(), range_y)?;
 
     chart
         .configure_mesh()
