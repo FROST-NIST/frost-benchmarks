@@ -9,9 +9,9 @@
 ## Running
 
 ```
-cargo criterion --message-format=json | tee benchmark.json
-cargo run < benchmark.json
+cargo criterion --message-format=json | tee results/benchmarks.json
+cargo run --bin analyze < results/benchmarks.json
 ```
 
-Benchmark data will be written to `benchmark.json` while graphs will be
+Benchmark data will be written to `results/benchmark.json` while graphs will be
 generated in the `results/` folder.
