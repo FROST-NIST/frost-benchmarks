@@ -84,8 +84,9 @@ fn draw_commit_plot(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
     let root = SVGBackend::new(OUT, (1280, 960)).into_drawing_area();
     root.fill(&WHITE)?;
 
-    let range_y =
+    let mut range_y =
         plotters::data::fitting_range(benchmarks_results.iter().map(|r| &r.mean.estimate));
+    range_y.start = 0.;
 
     let mut chart = ChartBuilder::on(&root)
         .x_label_area_size(60)
