@@ -12,7 +12,7 @@ nist_frost = { package = "frost-core", path = "../frost-reference-impl/frost-cor
 nist_frost_ed25519 = { package = "frost-ed25519", path = "../frost-reference-impl/frost-ed25519" }
 nist_frost_ed448 = { package = "frost-ed448", path = "../frost-reference-impl/frost-ed448" }
 
-plotters = "0.3"
+plotters = { version = "0.3", features = ["line_series"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 anyhow = "1"

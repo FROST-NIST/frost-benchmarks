@@ -14,6 +14,8 @@ pub struct BenchmarkComplete<Id = String> {
 #[derive(serde::Deserialize, Clone, Debug)]
 pub struct Measurement {
     estimate: f64,
+    lower_bound: f64,
+    upper_bound: f64,
     unit: String,
 }
 
@@ -131,6 +133,8 @@ fn prettify_units<Id>(results: &mut [BenchmarkComplete<Id>]) -> Result<()> {
         results.iter_mut().for_each(|res| {
             res.mean.unit = "μs".into();
             res.mean.estimate /= 1000.0;
+            res.mean.lower_bound /= 1000.0;
+            res.mean.upper_bound /= 1000.0;
         });
     }
 
@@ -200,16 +204,19 @@ fn draw_plot(mut results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
     let fixed_n = results[0].id.n;
     assert!(results.iter().all(|res| res.id.n == fixed_n));
 
+    let min_t = results.iter().map(|r| r.id.t).min().unwrap();
+    let max_t = results.iter().map(|r| r.id.t).max().unwrap();
+
     let unit = &results[0].mean.unit;
     assert!(results.iter().all(|res| res.mean.unit == *unit));
 
     let out_path = format!("results/{operation}_{backend}_all_curves");
-    let out_path = format!("{out_path}_fixed_n{fixed_n}.svg");
+    let out_path = format!("{out_path}_t{max_t}.svg");
 
     let root = SVGBackend::new(&out_path, (640 * 2, 480 * 2)).into_drawing_area();
     root.fill(&WHITE)?;
 
-    let plot_caption = format!("{operation:#}, {backend}, n = {fixed_n}");
+    let plot_caption = format!("{operation:#}, t = {min_t}..{max_t}");
     let range_x = plotters::data::fitting_range(results.iter().map(|res| &res.id.t));
     let range_y = plotters::data::fitting_range(results.iter().map(|res| &res.mean.estimate));
     let mut chart = ChartBuilder::on(&root)
@@ -227,27 +234,46 @@ fn draw_plot(mut results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
         .label_style(("sans-serif", 20))
         .draw()?;
 
-    // Maps backend name -> [(x, y)]
-    let mut data: BTreeMap<&str, Vec<(u32, f64)>> = BTreeMap::new();
+    // Maps curve name -> [(x, y)]
+    let mut data: BTreeMap<&str, Vec<(u32, Measurement)>> = BTreeMap::new();
     for result in &results {
-        let id = &result.id.curve;
-        let backend_data = data.entry(id).or_default();
+        let curve_data = data.entry(&result.id.curve).or_default();
         let x = result.id.t;
-        backend_data.push((x, result.mean.estimate));
+        curve_data.push((x, result.mean.clone()));
     }
 
     // Sort the `data` so the line above appears first in the list
     let mut data = data.into_iter().collect::<Vec<_>>();
     data.sort_by_cached_key(|(_curve, data)| {
-        TotalF64(-data.iter().max_by_key(|(x, _y)| x).unwrap().1)
+        TotalF64(-data.iter().max_by_key(|(x, _y)| x).unwrap().1.estimate)
     });
 
     for (i, (backend, data)) in data.iter().enumerate() {
         let color = PALLETE[i];
         chart
-            .draw_series(LineSeries::new(data.iter().copied(), color))?
+            .draw_series(LineSeries::new(
+                data.iter().map(|(x, y)| (*x, y.estimate)),
+                color,
+            ))?
             .label(*backend)
             .legend(move |(x, y)| PathElement::new(vec![(x, y), (x + 20, y)], &color));
+        chart
+            .draw_series(DashedLineSeries::new(
+                data.iter().map(|(x, y)| (*x, y.lower_bound)),
+                2.,
+                2.,
+                color.into(),
+            ))?
+            .label("error")
+            .legend(move |(x, y)| {
+                plotters::element::DashedPathElement::new(vec![(x, y), (x + 20, y)], 2., 2., &color)
+            });
+        chart.draw_series(DashedLineSeries::new(
+            data.iter().map(|(x, y)| (*x, y.upper_bound)),
+            2.,
+            2.,
+            color.into(),
+        ))?;
     }
 
     chart
@@ -284,19 +310,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .collect::<Result<Vec<_>>>()?;
 
-    for operation in [Operation::Sign, Operation::Aggregate] {
-        eprintln!("Draw a plot for {operation:?}");
-        let sign_results_subset = sign_results
-            .iter()
-            .filter(|res| res.id.operation == operation)
-            .filter(|res| res.id.n == 100)
-            .cloned()
-            .collect::<Vec<_>>();
-        if sign_results_subset.is_empty() {
-            eprintln!("- it's empty — skip it");
-            continue;
+    for max_t in [Some(10), None] {
+        for operation in [Operation::Sign, Operation::Aggregate] {
+            eprintln!("Draw a plot for {operation:?}");
+            let sign_results_subset = sign_results
+                .iter()
+                .filter(|res| res.id.operation == operation)
+                .filter(|res| res.id.n == 100)
+                .filter(|res| {
+                    if let Some(max_t) = max_t {
+                        res.id.t <= max_t
+                    } else {
+                        true
+                    }
+                })
+                .cloned()
+                .collect::<Vec<_>>();
+            if sign_results_subset.is_empty() {
+                eprintln!("- it's empty — skip it");
+                continue;
+            }
+            draw_plot(sign_results_subset)?;
         }
-        draw_plot(sign_results_subset)?;
     }
 
     Ok(())
