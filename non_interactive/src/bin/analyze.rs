@@ -58,6 +58,9 @@ fn draw_commit_plot(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
         eprintln!("- no data, skipping");
         return Ok(());
     }
+
+    let (half_max_error, half_max_error_unit) = calculate_half_max_error(&benchmarks_results)?;
+
     prettify_units(&mut benchmarks_results)?;
 
     // Prettify IDs
@@ -94,7 +97,10 @@ fn draw_commit_plot(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
         .x_label_area_size(60)
         .y_label_area_size(60)
         .margin(5)
-        .caption("Round 1 - Commit", ("sans-serif", 30.0))
+        .caption(
+            format!("Round 1 - Commit, max error ±{half_max_error:.1}{half_max_error_unit}"),
+            ("sans-serif", 30.0),
+        )
         .build_cartesian_2d(ids.as_slice().into_segmented(), range_y)?;
 
     chart
@@ -129,16 +135,55 @@ fn prettify_units<Id>(results: &mut [BenchmarkComplete<Id>]) -> Result<()> {
     }
 
     // if every result is more than `1000`, then we can "upgrade" to μs
-    if results.iter().all(|res| res.mean.estimate > 1000.0) {
-        results.iter_mut().for_each(|res| {
-            res.mean.unit = "μs".into();
-            res.mean.estimate /= 1000.0;
-            res.mean.lower_bound /= 1000.0;
-            res.mean.upper_bound /= 1000.0;
-        });
+    for unit in ["μs", "ms"] {
+        // if amount of measurements that surpass 1000 are more than 60%, we advance unit
+        if results
+            .iter()
+            .filter(|res| res.mean.estimate > 1000.0)
+            .count()
+            * 10
+            >= results.len() * 6
+        {
+            results.iter_mut().for_each(|res| {
+                res.mean.unit = unit.into();
+                res.mean.estimate /= 1000.0;
+                res.mean.lower_bound /= 1000.0;
+                res.mean.upper_bound /= 1000.0;
+            });
+        } else {
+            break;
+        }
     }
 
     Ok(())
+}
+
+fn prettify_unit(time_in_ns: f64) -> (f64, &'static str) {
+    let mut time = time_in_ns;
+    let mut unit = "ns";
+    for next_unit in ["μs", "ms"] {
+        if time >= 1000. {
+            time /= 1000.;
+            unit = next_unit;
+        } else {
+            break;
+        }
+    }
+    (time, unit)
+}
+
+fn calculate_half_max_error<Id>(results: &[BenchmarkComplete<Id>]) -> Result<(f64, &'static str)> {
+    if results.iter().any(|res| res.mean.unit != "ns") {
+        anyhow::bail!("mean is not in ns");
+    }
+
+    let max_error = results
+        .iter()
+        .map(|res| (res.mean.upper_bound - res.mean.lower_bound).abs())
+        .max_by(|a, b| a.total_cmp(b))
+        .unwrap();
+    let half_max_error = max_error / 2.;
+    Ok(prettify_unit(half_max_error))
 }
 
 /// Either sign or aggregate id
@@ -194,6 +239,8 @@ impl std::fmt::Display for Operation {
 }
 
 fn draw_plot(mut results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
+    let (half_max_error, half_max_error_unit) = calculate_half_max_error(&results)?;
+
     prettify_units(&mut results)?;
 
     let operation = results[0].id.operation;
@@ -216,9 +263,13 @@ fn draw_plot(mut results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
     let root = SVGBackend::new(&out_path, (640 * 2, 480 * 2)).into_drawing_area();
     root.fill(&WHITE)?;
 
-    let plot_caption = format!("{operation:#}, t = {min_t}..{max_t}");
+    let plot_caption = format!(
+        "{operation:#}, t = {min_t}..{max_t}, max error ±{half_max_error:.1}{half_max_error_unit}"
+    );
     let range_x = plotters::data::fitting_range(results.iter().map(|res| &res.id.t));
-    let range_y = plotters::data::fitting_range(results.iter().map(|res| &res.mean.estimate));
+    let mut range_y = plotters::data::fitting_range(results.iter().map(|res| &res.mean.estimate));
+    range_y.start = 0.;
+
     let mut chart = ChartBuilder::on(&root)
         .x_label_area_size(60)
         .y_label_area_size(100)
@@ -257,23 +308,6 @@ fn draw_plot(mut results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
             ))?
             .label(*backend)
             .legend(move |(x, y)| PathElement::new(vec![(x, y), (x + 20, y)], &color));
-        chart
-            .draw_series(DashedLineSeries::new(
-                data.iter().map(|(x, y)| (*x, y.lower_bound)),
-                2.,
-                2.,
-                color.into(),
-            ))?
-            .label("error")
-            .legend(move |(x, y)| {
-                plotters::element::DashedPathElement::new(vec![(x, y), (x + 20, y)], 2., 2., &color)
-            });
-        chart.draw_series(DashedLineSeries::new(
-            data.iter().map(|(x, y)| (*x, y.upper_bound)),
-            2.,
-            2.,
-            color.into(),
-        ))?;
     }
 
     chart
