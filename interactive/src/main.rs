@@ -144,7 +144,7 @@ async fn coordinator(t: u16, measurement: String) {
     }
 
     if measurement == "party-delay" || measurement == "coord-delay" {
-        println!("ping,avg_time");
+        println!("ping,avg_time,standard_deviation");
     } else if measurement == "transfer" || measurement == "memory" {
         // don't print header, it's multi shot to single csv
     } else {
