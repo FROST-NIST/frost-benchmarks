@@ -54,6 +54,7 @@ over five runs, and with multiple parties measuring, they were averaged over
 each party. The results didn't differ noticably.
 
 ![Networking time](./party-measurements.png)
+![Networking time](./coordinator-measurements.png)
 
 ### Perf5. Round complexity
 
