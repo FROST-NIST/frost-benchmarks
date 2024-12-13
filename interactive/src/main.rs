@@ -83,13 +83,10 @@ async fn coordinator(t: u16, measurement: String) {
         let message = b"foobar";
         let comms_and_message = (comms, message);
 
-        // Add delay
-        tokio::time::sleep(coordinator_delay).await;
-
         // send the commitments to everyone
         let comms_bytes = serde_json::to_vec(&comms_and_message).unwrap();
         join_all(parties.iter_mut().map(|sock| {
-            write_packet(sock, &comms_bytes)
+            write_packet_with_delay(sock, &comms_bytes, coordinator_delay)
         }))
         .await;
 
@@ -255,8 +252,6 @@ async fn party(key_package: frost::keys::KeyPackage) {
           |        presig
         3 | P  ------------> C
         */
-        // On coordinator we add delay between 1 and 2
-        // On party, between 2 and 3
 
         let mut rng = rand::rngs::OsRng;
 
@@ -267,7 +262,7 @@ async fn party(key_package: frost::keys::KeyPackage) {
         // round 1: generate commitment
         let (nonces, commitments) = frost::round1::commit(key_package.signing_share(), &mut rng);
         let data = serde_json::to_vec(&commitments).unwrap();
-        write_packet(sock, &data).await;
+        write_packet_with_delay(sock, &data, delay).await;
         size_sent += data.len();
         drop(data);
         // receive commitments
@@ -275,12 +270,12 @@ async fn party(key_package: frost::keys::KeyPackage) {
         size_recvd += comms_and_message.len();
         let (comms, message): (_, Vec<u8>) = serde_json::from_slice(&comms_and_message).unwrap();
 
-        // Add delay
-        tokio::time::sleep(delay).await;
-
         // round 2: send partial signature for message
         let signing_package = frost::SigningPackage::new(comms, &message);
         let psig = frost::round2::sign(&signing_package, &nonces, key_package).unwrap();
+        let time_taken = start.elapsed();
+        // Protocol done, the output is a partial signature on each node
+
         let psig = serde_json::to_vec(&psig).unwrap();
         write_packet(sock, &psig).await;
         size_sent += psig.len();
@@ -288,8 +283,6 @@ async fn party(key_package: frost::keys::KeyPackage) {
         drop(psig);
         drop(signing_package);
         drop(nonces);
-
-        let time_taken = start.elapsed();
 
         let alloc_stats = COUNTING.stats();
         let stats = PartyStats {
@@ -337,6 +330,11 @@ async fn write_packet(socket: &mut TcpStream, data: &[u8]) {
     let size = u32::try_from(data.len()).unwrap();
     socket.write_all(&size.to_le_bytes()).await.unwrap();
     socket.write_all(data).await.unwrap();
+}
+
+async fn write_packet_with_delay(socket: &mut TcpStream, data: &[u8], ping: Duration) {
+    tokio::time::sleep(ping).await;
+    write_packet(socket, data).await;
 }
 
 struct CountingAlloc {
