@@ -48,9 +48,9 @@ The performance scales linearly:
 | t=100  | 2.4ms   | 12.4ms  |
 | t=1024 | 23.7ms  | 124.7ms |
 
-![Signing Round Perf max t=10](./results/sign_nist_all_curves_fixed_n10.svg)
-![Signing Round Perf max t=100](./results/sign_nist_all_curves_fixed_n100.svg)
-![Signing Round Perf max t=1024](./results/sign_nist_all_curves_fixed_n1024.svg)
+![Signing Round Perf max t=10](./results/sign_nist_all_curves_t10.svg)
+![Signing Round Perf max t=100](./results/sign_nist_all_curves_t100.svg)
+![Signing Round Perf max t=1024](./results/sign_nist_all_curves_t1024.svg)
 
 ### Signature Aggregation
 Benchmarks were done for each supported curve, with threshold value ranging from t=2 to t=100,
@@ -65,9 +65,9 @@ The performance scales linearly:
 | t=100  | 2.4ms   | 13.6ms  |
 | t=1024 | 24.1ms  | 127.5ms |
 
-![Aggregation Perf](./results/aggregate_nist_all_curves_fixed_n10.svg)
-![Aggregation Perf](./results/aggregate_nist_all_curves_fixed_n100.svg)
-![Aggregation Perf](./results/aggregate_nist_all_curves_fixed_n1024.svg)
+![Aggregation Perf max t=10](./results/aggregate_nist_all_curves_t10.svg)
+![Aggregation Perf max t=100](./results/aggregate_nist_all_curves_t100.svg)
+![Aggregation Perf max t=1024](./results/aggregate_nist_all_curves_t1024.svg)
 
 ## Analysis
 
