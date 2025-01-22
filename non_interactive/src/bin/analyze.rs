@@ -373,14 +373,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build tables
     for operation in [Operation::Sign, Operation::Aggregate] {
         let get_time = |curve: &str, t: u32| {
-            let time_ns = results
+            let mean = &results
                 .iter()
                 .find(|res| res.id.operation == operation && res.id.curve == curve && res.id.t == t)
                 .unwrap()
-                .mean
-                .estimate;
-            let (time, unit) = prettify_unit(time_ns);
-            format!("{time:.1}{unit}")
+                .mean;
+            let (time, unit) = prettify_unit(mean.estimate);
+            let error_ns = (mean.upper_bound - mean.lower_bound) / 2.;
+            let (error, error_unit) = prettify_unit(error_ns);
+            format!("{time:.1}{unit} ± {error:.1}{error_unit}")
         };
 
         let mut table = comfy_table::Table::new();

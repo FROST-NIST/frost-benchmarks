@@ -41,12 +41,12 @@ with each experiment we increased threshold value at most by 5.
 
 The performance scales linearly:
 
-|        | ed25519 | ed448   |
-|--------|---------|---------|
-| t=2    | 126.8μs | 815.2μs |
-| t=10   | 319.4μs | 1.8ms   |
-| t=100  | 2.4ms   | 12.4ms  |
-| t=1024 | 23.7ms  | 124.7ms |
+|        | ed25519         | ed448             |
+|--------|-----------------|-------------------|
+| t=2    | 126.8μs ± 1.1μs | 815.2μs ± 128.5ns |
+| t=10   | 319.4μs ± 2.7μs | 1.8ms ± 766.7ns   |
+| t=100  | 2.4ms ± 1.5μs   | 12.4ms ± 5.6μs    |
+| t=1024 | 23.7ms ± 12.7μs | 124.7ms ± 49.6μs  |
 
 ![Signing Round Perf max t=10](./results/sign_nist_all_curves_t10.svg)
 ![Signing Round Perf max t=100](./results/sign_nist_all_curves_t100.svg)
@@ -58,12 +58,12 @@ with each experiment we increased threshold value at most by 5.
 
 The performance scales linearly:
 
-|        | ed25519 | ed448   |
-|--------|---------|---------|
-| t=2    | 248.8μs | 1.8ms   |
-| t=10   | 436.1μs | 2.8ms   |
-| t=100  | 2.4ms   | 13.6ms  |
-| t=1024 | 24.1ms  | 127.5ms |
+|        | ed25519           | ed448            |
+|--------|-------------------|------------------|
+| t=2    | 248.8μs ± 629.1ns | 1.8ms ± 571.6ns  |
+| t=10   | 436.1μs ± 249.0ns | 2.8ms ± 1.3μs    |
+| t=100  | 2.4ms ± 1.6μs     | 13.6ms ± 4.0μs   |
+| t=1024 | 24.1ms ± 13.4μs   | 127.5ms ± 82.7μs |
 
 ![Aggregation Perf max t=10](./results/aggregate_nist_all_curves_t10.svg)
 ![Aggregation Perf max t=100](./results/aggregate_nist_all_curves_t100.svg)
