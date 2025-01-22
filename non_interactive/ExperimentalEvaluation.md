@@ -40,20 +40,34 @@ Benchmarks were done for each supported curve, with threshold value ranging from
 with each experiment we increased threshold value at most by 5.
 
 The performance scales linearly:
-* For Ed448 curve, from **864.3μs** for t=2, to **13.1ms** for t=100
-* For Ed25519 curve, from **198.8μs** for t=2, to **2.4ms** for t=100
 
-![Signing Round Perf](./results/sign_nist_all_curves_fixed_n100.svg)
+|        | ed25519 | ed448   |
+|--------|---------|---------|
+| t=2    | 126.8μs | 815.2μs |
+| t=10   | 319.4μs | 1.8ms   |
+| t=100  | 2.4ms   | 12.4ms  |
+| t=1024 | 23.7ms  | 124.7ms |
+
+![Signing Round Perf max t=10](./results/sign_nist_all_curves_fixed_n10.svg)
+![Signing Round Perf max t=100](./results/sign_nist_all_curves_fixed_n100.svg)
+![Signing Round Perf max t=1024](./results/sign_nist_all_curves_fixed_n1024.svg)
 
 ### Signature Aggregation
 Benchmarks were done for each supported curve, with threshold value ranging from t=2 to t=100,
 with each experiment we increased threshold value at most by 5.
 
 The performance scales linearly:
-* For Ed448 curve, from **1.9ms** for t=2, to **14.3ms** for t=100
-* For Ed25519 curve, from **222μs** for t=2, to **2.5ms** for t=100
 
+|        | ed25519 | ed448   |
+|--------|---------|---------|
+| t=2    | 248.8μs | 1.8ms   |
+| t=10   | 436.1μs | 2.8ms   |
+| t=100  | 2.4ms   | 13.6ms  |
+| t=1024 | 24.1ms  | 127.5ms |
+
+![Aggregation Perf](./results/aggregate_nist_all_curves_fixed_n10.svg)
 ![Aggregation Perf](./results/aggregate_nist_all_curves_fixed_n100.svg)
+![Aggregation Perf](./results/aggregate_nist_all_curves_fixed_n1024.svg)
 
 ## Analysis
 

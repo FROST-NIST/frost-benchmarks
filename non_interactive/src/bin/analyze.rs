@@ -370,6 +370,48 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    // Build tables
+    for operation in [Operation::Sign, Operation::Aggregate] {
+        let get_time = |curve: &str, t: u32| {
+            let time_ns = results
+                .iter()
+                .find(|res| res.id.operation == operation && res.id.curve == curve && res.id.t == t)
+                .unwrap()
+                .mean
+                .estimate;
+            let (time, unit) = prettify_unit(time_ns);
+            format!("{time:.1}{unit}")
+        };
+
+        let mut table = comfy_table::Table::new();
+        table
+            .load_preset(comfy_table::presets::ASCII_MARKDOWN)
+            .set_header(["", "ed25519", "ed448"])
+            .add_row([
+                "t=2".to_owned(),
+                get_time("ed25519", 2),
+                get_time("ed448", 2),
+            ])
+            .add_row([
+                "t=10".to_owned(),
+                get_time("ed25519", 10),
+                get_time("ed448", 10),
+            ])
+            .add_row([
+                "t=100".to_owned(),
+                get_time("ed25519", 100),
+                get_time("ed448", 100),
+            ])
+            .add_row([
+                "t=1024".to_owned(),
+                get_time("ed25519", 1024),
+                get_time("ed448", 1024),
+            ]);
+        eprintln!();
+        eprintln!("op = {operation}");
+        eprintln!("{table}");
+    }
+
     Ok(())
 }
 

@@ -137,6 +137,6 @@ Protocol
 &quot;nist/ed25519&quot;
 </text>
 <polyline fill="none" opacity="1" stroke="#000000" stroke-width="1" points="971,895 971,900 "/>
-<rect x="70" y="39" width="594" height="855" opacity="0.5" fill="#FF0000" stroke="none"/>
 <rect x="674" y="810" width="595" height="84" opacity="0.5" fill="#FF0000" stroke="none"/>
+<rect x="70" y="39" width="594" height="855" opacity="0.5" fill="#FF0000" stroke="none"/>
 </svg>
