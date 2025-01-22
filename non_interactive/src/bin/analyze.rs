@@ -200,7 +200,9 @@ impl std::str::FromStr for BenchmarkId {
     fn from_str(id: &str) -> Result<Self> {
         let regex = regex::Regex::new(r"^(\w+?)/([^/]+?)/t(\d+)n(\d+)/([^#]+?)$")
             .context("construct regex")?;
-        let captures = regex.captures(id).context("id doesn't match regex")?;
+        let captures = regex
+            .captures(id)
+            .with_context(|| format!("id `{id}` doesn't match regex"))?;
         let (_, [operation, curve, t, n, backend]) = captures.extract();
 
         Ok(Self {
@@ -332,7 +334,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     draw_commit_plot(&parsed_results).context("build commit plot")?;
 
     // Round 2 and 3 - Sign and Aggregate
-    let sign_results = parsed_results
+    let results = parsed_results
         .iter()
         .filter(|res| res.id.starts_with("sign/") || res.id.starts_with("aggregate"))
         .cloned()
@@ -344,13 +346,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .collect::<Result<Vec<_>>>()?;
 
-    for max_t in [Some(10), None] {
+    for max_t in [Some(10), Some(100), None] {
         for operation in [Operation::Sign, Operation::Aggregate] {
             eprintln!("Draw a plot for {operation:?}");
-            let sign_results_subset = sign_results
+            assert!(results.iter().all(|res| res.id.n == results[0].id.n));
+            let results_subset = results
                 .iter()
                 .filter(|res| res.id.operation == operation)
-                .filter(|res| res.id.n == 100)
                 .filter(|res| {
                     if let Some(max_t) = max_t {
                         res.id.t <= max_t
@@ -360,11 +362,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 })
                 .cloned()
                 .collect::<Vec<_>>();
-            if sign_results_subset.is_empty() {
+            if results_subset.is_empty() {
                 eprintln!("- it's empty — skip it");
                 continue;
             }
-            draw_plot(sign_results_subset)?;
+            draw_plot(results_subset)?;
         }
     }
 

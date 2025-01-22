@@ -33,16 +33,23 @@ fn round1_commit(c: &mut criterion::Criterion) {
     drop(g);
 }
 
+fn params() -> Vec<(u16, u16)> {
+    iter::once(2)
+        .chain((5..=120).step_by(5))
+        .chain(iter::once(128))
+        .chain((150..=1000).step_by(50))
+        .chain(iter::once(1024))
+        .map(|t| (t, 1024))
+        .collect()
+}
+
 fn round2_sign(c: &mut criterion::Criterion) {
     let mut rng = rand_dev::DevRng::new();
 
     let mut msg = [0u8; 100];
     rng.fill_bytes(&mut msg);
 
-    let params = iter::once(2)
-        .chain((5..=100).step_by(5))
-        .map(|t| (t, 100))
-        .collect::<Vec<_>>();
+    let params = params();
 
     for &(t, n) in &params {
         let mut g = c.benchmark_group(format!("sign/ed448/t{t}n{n}"));
@@ -106,10 +113,7 @@ fn aggregate(c: &mut criterion::Criterion) {
     let mut msg = [0u8; 100];
     rng.fill_bytes(&mut msg);
 
-    let params = iter::once(2)
-        .chain((5..=100).step_by(5))
-        .map(|t| (t, 100))
-        .collect::<Vec<_>>();
+    let params = params();
 
     for &(t, n) in &params {
         let mut g = c.benchmark_group(format!("aggregate/ed448/t{t}n{n}"));
