@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use anyhow::{bail, Context, Result};
 use plotters::prelude::*;
 
-const PALLETE: &[RGBColor] = &[RED, BLUE, MAGENTA, CYAN];
+const PALLETE: &[RGBColor] = &[RED, BLUE, MAGENTA, GREEN];
 
 #[derive(serde::Deserialize, Clone, Debug)]
 pub struct BenchmarkComplete<Id = String> {
@@ -43,14 +43,20 @@ fn parse_completed_benchmarks<'a>(
         .context("parse raw json")
 }
 
-fn draw_commit_plot(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
+fn draw_commit_plot(benchmarks_results: &[(String, Vec<BenchmarkComplete>)]) -> Result<()> {
     eprintln!("Draw commits plot");
     const OUT: &str = "results/commit.svg";
 
     let mut benchmarks_results = benchmarks_results
         .iter()
-        .filter(|res| res.id.starts_with("commit/"))
-        .cloned()
+        .map(|(hardware, results)| {
+            let results = results
+                .iter()
+                .filter(|result| result.id.starts_with("commit/"))
+                .cloned()
+                .collect::<Vec<_>>();
+            (hardware.clone(), results)
+        })
         .collect::<Vec<_>>();
     if benchmarks_results.is_empty() {
         eprintln!("- no data, skipping");
@@ -59,13 +65,20 @@ fn draw_commit_plot(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
     prettify_units(&mut benchmarks_results)?;
 
     // Prettify IDs
-    for result in &mut benchmarks_results {
-        let parts = result.id.split('/').collect::<Vec<_>>();
-        assert_eq!(parts[0], "commit");
+    for (hardware, results) in &mut benchmarks_results {
+        for result in results {
+            let parts = result.id.split('/').collect::<Vec<_>>();
+            assert_eq!(parts[0], "commit");
 
-        let new_id = parts[2].to_owned() + "/" + parts[1];
-        result.id = new_id;
+            let new_id = parts[1].to_owned() + ", " + hardware;
+            result.id = new_id;
+        }
     }
+    let mut benchmarks_results = benchmarks_results
+        .into_iter()
+        .flat_map(|(_, r)| r)
+        .collect::<Vec<_>>();
+    benchmarks_results.sort_unstable_by_key(|res| TotalF64(res.mean.estimate));
 
     let ids = benchmarks_results
         .iter()
@@ -84,12 +97,16 @@ fn draw_commit_plot(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
     let root = SVGBackend::new(OUT, (1280, 960)).into_drawing_area();
     root.fill(&WHITE)?;
 
+    let mut range_y =
+        plotters::data::fitting_range(benchmarks_results.iter().map(|res| &res.mean.estimate));
+    range_y.start = 0.;
+
     let mut chart = ChartBuilder::on(&root)
         .x_label_area_size(60)
         .y_label_area_size(60)
         .margin(5)
         .caption("Round 1 - Commit", ("sans-serif", 30.0))
-        .build_cartesian_2d(ids.as_slice().into_segmented(), 0f64..110f64)?;
+        .build_cartesian_2d(ids.as_slice().into_segmented(), range_y)?;
 
     chart
         .configure_mesh()
@@ -116,15 +133,23 @@ fn draw_commit_plot(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
     root.present().context("unable write results to file")
 }
 
-fn prettify_units<Id>(results: &mut [BenchmarkComplete<Id>]) -> Result<()> {
+fn prettify_units<Id>(results: &mut [(String, Vec<BenchmarkComplete<Id>>)]) -> Result<()> {
     // We expect every result to be in `ns`
-    if results.iter().any(|res| res.mean.unit != "ns") {
+    if results
+        .iter()
+        .flat_map(|(_, r)| r)
+        .any(|res| res.mean.unit != "ns")
+    {
         anyhow::bail!("mean is not in ns")
     }
 
     // if every result is more than `1000`, then we can "upgrade" to μs
-    if results.iter().all(|res| res.mean.estimate > 1000.0) {
-        results.iter_mut().for_each(|res| {
+    if results
+        .iter()
+        .flat_map(|(_, r)| r)
+        .all(|res| res.mean.estimate > 1000.0)
+    {
+        results.iter_mut().flat_map(|(_, r)| r).for_each(|res| {
             res.mean.unit = "μs".into();
             res.mean.estimate /= 1000.0;
         });
@@ -185,29 +210,47 @@ impl std::fmt::Display for Operation {
     }
 }
 
-fn draw_plot(mut results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
+fn draw_plot(mut results: Vec<(String, Vec<BenchmarkComplete<BenchmarkId>>)>) -> Result<()> {
     prettify_units(&mut results)?;
 
-    let operation = results[0].id.operation;
-    assert!(results.iter().all(|res| res.id.operation == operation));
+    let operation = results[0].1[0].id.operation;
+    assert!(results
+        .iter()
+        .flat_map(|(_, r)| r)
+        .all(|res| res.id.operation == operation));
 
-    let backend = &results[0].id.backend;
+    let backend = &results[0].1[0].id.backend;
+    assert!(results
+        .iter()
+        .flat_map(|r| &r.1)
+        .all(|res| res.id.backend == *backend));
 
-    let fixed_n = results[0].id.n;
-    assert!(results.iter().all(|res| res.id.n == fixed_n));
+    let fixed_n = results[0].1[0].id.n;
+    assert!(results
+        .iter()
+        .flat_map(|(_, r)| r)
+        .all(|res| res.id.n == fixed_n));
 
-    let unit = &results[0].mean.unit;
-    assert!(results.iter().all(|res| res.mean.unit == *unit));
+    let unit = &results[0].1[0].mean.unit;
+    assert!(results
+        .iter()
+        .flat_map(|(_, r)| r)
+        .all(|res| res.mean.unit == *unit));
 
-    let out_path = format!("results/{operation}_{backend}_all_curves");
-    let out_path = format!("{out_path}_fixed_n{fixed_n}.svg");
+    let out_path = format!("results/{operation}_{backend}_all_curves_fixed_n{fixed_n}.svg");
 
     let root = SVGBackend::new(&out_path, (640 * 2, 480 * 2)).into_drawing_area();
     root.fill(&WHITE)?;
 
     let plot_caption = format!("{operation:#}, {backend}, n = {fixed_n}");
-    let range_x = plotters::data::fitting_range(results.iter().map(|res| &res.id.t));
-    let range_y = plotters::data::fitting_range(results.iter().map(|res| &res.mean.estimate));
+    let range_x =
+        plotters::data::fitting_range(results.iter().flat_map(|(_, r)| r).map(|res| &res.id.t));
+    let range_y = plotters::data::fitting_range(
+        results
+            .iter()
+            .flat_map(|(_, r)| r)
+            .map(|res| &res.mean.estimate),
+    );
     let mut chart = ChartBuilder::on(&root)
         .x_label_area_size(60)
         .y_label_area_size(100)
@@ -223,13 +266,15 @@ fn draw_plot(mut results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
         .label_style(("sans-serif", 20))
         .draw()?;
 
-    // Maps backend name -> [(x, y)]
-    let mut data: BTreeMap<&str, Vec<(u32, f64)>> = BTreeMap::new();
-    for result in &results {
-        let id = &result.id.curve;
-        let backend_data = data.entry(id).or_default();
-        let x = result.id.t;
-        backend_data.push((x, result.mean.estimate));
+    // Maps curve+hardware -> [(x, y)]
+    let mut data: BTreeMap<String, Vec<(u32, f64)>> = BTreeMap::new();
+    for (hardware, results) in &results {
+        for result in results {
+            let id = format!("{curve}, {hardware}", curve = result.id.curve);
+            let backend_data = data.entry(id).or_default();
+            let x = result.id.t;
+            backend_data.push((x, result.mean.estimate));
+        }
     }
 
     // Sort the `data` so the line above appears first in the list
@@ -242,7 +287,7 @@ fn draw_plot(mut results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
         let color = PALLETE[i];
         chart
             .draw_series(LineSeries::new(data.iter().copied(), color))?
-            .label(*backend)
+            .label(backend)
             .legend(move |(x, y)| PathElement::new(vec![(x, y), (x + 20, y)], &color));
     }
 
@@ -258,41 +303,65 @@ fn draw_plot(mut results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
     Ok(())
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let stdin = std::io::stdin().lock();
-    let stdin = serde_json::de::IoRead::new(stdin);
+fn main() -> Result<()> {
+    let mut args = std::env::args().skip(1);
 
-    let parsed_results = parse_completed_benchmarks(stdin).context("parse completed benchmarks")?;
+    let mut parsed_results: Vec<(String, Vec<BenchmarkComplete>)> = vec![];
+    loop {
+        let Some(label) = args.next() else {
+            break;
+        };
+        let Some(results_path) = args.next() else {
+            bail!("invalid args")
+        };
+
+        let results = std::fs::read(results_path).context("read results")?;
+        let results = serde_json::de::SliceRead::new(&results);
+        let results = parse_completed_benchmarks(results).context("parse results")?;
+
+        parsed_results.push((label, results))
+    }
 
     // Round 1 - Commit
     draw_commit_plot(&parsed_results).context("build commit plot")?;
 
     // Round 2 and 3 - Sign and Aggregate
-    let sign_results = parsed_results
-        .iter()
-        .filter(|res| res.id.starts_with("sign/") || res.id.starts_with("aggregate"))
-        .cloned()
-        .map(|res| {
-            Ok(BenchmarkComplete::<BenchmarkId> {
-                id: res.id.parse()?,
-                mean: res.mean,
-            })
+    let sign_and_aggregate_results = parsed_results
+        .into_iter()
+        .map(|(hardware, results)| {
+            let results = results
+                .into_iter()
+                .filter(|res| res.id.starts_with("sign/") || res.id.starts_with("aggregate"))
+                .map(|res| {
+                    Ok(BenchmarkComplete::<BenchmarkId> {
+                        id: res.id.parse()?,
+                        mean: res.mean,
+                    })
+                })
+                .collect::<Result<Vec<_>>>()?;
+            Ok((hardware, results))
         })
         .collect::<Result<Vec<_>>>()?;
 
     for operation in [Operation::Sign, Operation::Aggregate] {
         eprintln!("Draw a plot for {operation:?}");
-        let sign_results_subset = sign_results
+        let results_subset = sign_and_aggregate_results
             .iter()
-            .filter(|res| res.id.operation == operation)
-            .filter(|res| res.id.n == 100)
-            .cloned()
+            .map(|(hardware, results)| {
+                let results = results
+                    .iter()
+                    .filter(|res| res.id.operation == operation)
+                    .filter(|res| res.id.n == 100)
+                    .cloned()
+                    .collect::<Vec<_>>();
+                (hardware.to_owned(), results)
+            })
             .collect::<Vec<_>>();
-        if sign_results_subset.is_empty() {
+        if results_subset.is_empty() {
             eprintln!("- it's empty — skip it");
             continue;
         }
-        draw_plot(sign_results_subset)?;
+        draw_plot(results_subset)?;
     }
 
     Ok(())
