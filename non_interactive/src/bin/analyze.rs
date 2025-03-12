@@ -14,6 +14,8 @@ pub struct BenchmarkComplete<Id = String> {
 #[derive(serde::Deserialize, Clone, Debug)]
 pub struct Measurement {
     estimate: f64,
+    lower_bound: f64,
+    upper_bound: f64,
     unit: String,
 }
 
@@ -56,6 +58,9 @@ fn draw_commit_plot(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
         eprintln!("- no data, skipping");
         return Ok(());
     }
+
+    let (half_max_error, half_max_error_unit) = calculate_half_max_error(&benchmarks_results)?;
+
     prettify_units(&mut benchmarks_results)?;
 
     // Prettify IDs
@@ -84,14 +89,18 @@ fn draw_commit_plot(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
     let root = SVGBackend::new(OUT, (1280, 960)).into_drawing_area();
     root.fill(&WHITE)?;
 
-    let range_y =
+    let mut range_y =
         plotters::data::fitting_range(benchmarks_results.iter().map(|r| &r.mean.estimate));
+    range_y.start = 0.;
 
     let mut chart = ChartBuilder::on(&root)
         .x_label_area_size(60)
         .y_label_area_size(60)
         .margin(5)
-        .caption("Round 1 - Commit", ("sans-serif", 30.0))
+        .caption(
+            format!("Round 1 - Commit, max error ±{half_max_error:.1}{half_max_error_unit}"),
+            ("sans-serif", 30.0),
+        )
         .build_cartesian_2d(ids.as_slice().into_segmented(), range_y)?;
 
     chart
@@ -126,14 +135,55 @@ fn prettify_units<Id>(results: &mut [BenchmarkComplete<Id>]) -> Result<()> {
     }
 
     // if every result is more than `1000`, then we can "upgrade" to μs
-    if results.iter().all(|res| res.mean.estimate > 1000.0) {
-        results.iter_mut().for_each(|res| {
-            res.mean.unit = "μs".into();
-            res.mean.estimate /= 1000.0;
-        });
+    for unit in ["μs", "ms"] {
+        // if amount of measurements that surpass 1000 are more than 60%, we advance unit
+        if results
+            .iter()
+            .filter(|res| res.mean.estimate > 1000.0)
+            .count()
+            * 10
+            >= results.len() * 6
+        {
+            results.iter_mut().for_each(|res| {
+                res.mean.unit = unit.into();
+                res.mean.estimate /= 1000.0;
+                res.mean.lower_bound /= 1000.0;
+                res.mean.upper_bound /= 1000.0;
+            });
+        } else {
+            break;
+        }
     }
 
     Ok(())
+}
+
+fn prettify_unit(time_in_ns: f64) -> (f64, &'static str) {
+    let mut time = time_in_ns;
+    let mut unit = "ns";
+    for next_unit in ["μs", "ms"] {
+        if time >= 1000. {
+            time /= 1000.;
+            unit = next_unit;
+        } else {
+            break;
+        }
+    }
+    (time, unit)
+}
+
+fn calculate_half_max_error<Id>(results: &[BenchmarkComplete<Id>]) -> Result<(f64, &'static str)> {
+    if results.iter().any(|res| res.mean.unit != "ns") {
+        anyhow::bail!("mean is not in ns");
+    }
+
+    let max_error = results
+        .iter()
+        .map(|res| (res.mean.upper_bound - res.mean.lower_bound).abs())
+        .max_by(|a, b| a.total_cmp(b))
+        .unwrap();
+    let half_max_error = max_error / 2.;
+    Ok(prettify_unit(half_max_error))
 }
 
 /// Either sign or aggregate id
@@ -150,7 +200,9 @@ impl std::str::FromStr for BenchmarkId {
     fn from_str(id: &str) -> Result<Self> {
         let regex = regex::Regex::new(r"^(\w+?)/([^/]+?)/t(\d+)n(\d+)/([^#]+?)$")
             .context("construct regex")?;
-        let captures = regex.captures(id).context("id doesn't match regex")?;
+        let captures = regex
+            .captures(id)
+            .with_context(|| format!("id `{id}` doesn't match regex"))?;
         let (_, [operation, curve, t, n, backend]) = captures.extract();
 
         Ok(Self {
@@ -189,6 +241,8 @@ impl std::fmt::Display for Operation {
 }
 
 fn draw_plot(mut results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
+    let (half_max_error, half_max_error_unit) = calculate_half_max_error(&results)?;
+
     prettify_units(&mut results)?;
 
     let operation = results[0].id.operation;
@@ -199,18 +253,25 @@ fn draw_plot(mut results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
     let fixed_n = results[0].id.n;
     assert!(results.iter().all(|res| res.id.n == fixed_n));
 
+    let min_t = results.iter().map(|r| r.id.t).min().unwrap();
+    let max_t = results.iter().map(|r| r.id.t).max().unwrap();
+
     let unit = &results[0].mean.unit;
     assert!(results.iter().all(|res| res.mean.unit == *unit));
 
     let out_path = format!("results/{operation}_{backend}_all_curves");
-    let out_path = format!("{out_path}_fixed_n{fixed_n}.svg");
+    let out_path = format!("{out_path}_t{max_t}.svg");
 
     let root = SVGBackend::new(&out_path, (640 * 2, 480 * 2)).into_drawing_area();
     root.fill(&WHITE)?;
 
-    let plot_caption = format!("{operation:#}, {backend}, n = {fixed_n}");
+    let plot_caption = format!(
+        "{operation:#}, t = {min_t}..{max_t}, max error ±{half_max_error:.1}{half_max_error_unit}"
+    );
     let range_x = plotters::data::fitting_range(results.iter().map(|res| &res.id.t));
-    let range_y = plotters::data::fitting_range(results.iter().map(|res| &res.mean.estimate));
+    let mut range_y = plotters::data::fitting_range(results.iter().map(|res| &res.mean.estimate));
+    range_y.start = 0.;
+
     let mut chart = ChartBuilder::on(&root)
         .x_label_area_size(60)
         .y_label_area_size(100)
@@ -226,25 +287,27 @@ fn draw_plot(mut results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
         .label_style(("sans-serif", 20))
         .draw()?;
 
-    // Maps backend name -> [(x, y)]
-    let mut data: BTreeMap<&str, Vec<(u32, f64)>> = BTreeMap::new();
+    // Maps curve name -> [(x, y)]
+    let mut data: BTreeMap<&str, Vec<(u32, Measurement)>> = BTreeMap::new();
     for result in &results {
-        let id = &result.id.curve;
-        let backend_data = data.entry(id).or_default();
+        let curve_data = data.entry(&result.id.curve).or_default();
         let x = result.id.t;
-        backend_data.push((x, result.mean.estimate));
+        curve_data.push((x, result.mean.clone()));
     }
 
     // Sort the `data` so the line above appears first in the list
     let mut data = data.into_iter().collect::<Vec<_>>();
     data.sort_by_cached_key(|(_curve, data)| {
-        TotalF64(-data.iter().max_by_key(|(x, _y)| x).unwrap().1)
+        TotalF64(-data.iter().max_by_key(|(x, _y)| x).unwrap().1.estimate)
     });
 
     for (i, (backend, data)) in data.iter().enumerate() {
         let color = PALLETE[i];
         chart
-            .draw_series(LineSeries::new(data.iter().copied(), color))?
+            .draw_series(LineSeries::new(
+                data.iter().map(|(x, y)| (*x, y.estimate)),
+                color,
+            ))?
             .label(*backend)
             .legend(move |(x, y)| PathElement::new(vec![(x, y), (x + 20, y)], &color));
     }
@@ -271,7 +334,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     draw_commit_plot(&parsed_results).context("build commit plot")?;
 
     // Round 2 and 3 - Sign and Aggregate
-    let sign_results = parsed_results
+    let results = parsed_results
         .iter()
         .filter(|res| res.id.starts_with("sign/") || res.id.starts_with("aggregate"))
         .cloned()
@@ -283,19 +346,71 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .collect::<Result<Vec<_>>>()?;
 
-    for operation in [Operation::Sign, Operation::Aggregate] {
-        eprintln!("Draw a plot for {operation:?}");
-        let sign_results_subset = sign_results
-            .iter()
-            .filter(|res| res.id.operation == operation)
-            .filter(|res| res.id.n == 100)
-            .cloned()
-            .collect::<Vec<_>>();
-        if sign_results_subset.is_empty() {
-            eprintln!("- it's empty — skip it");
-            continue;
+    for max_t in [Some(10), Some(100), None] {
+        for operation in [Operation::Sign, Operation::Aggregate] {
+            eprintln!("Draw a plot for {operation:?}");
+            assert!(results.iter().all(|res| res.id.n == results[0].id.n));
+            let results_subset = results
+                .iter()
+                .filter(|res| res.id.operation == operation)
+                .filter(|res| {
+                    if let Some(max_t) = max_t {
+                        res.id.t <= max_t
+                    } else {
+                        true
+                    }
+                })
+                .cloned()
+                .collect::<Vec<_>>();
+            if results_subset.is_empty() {
+                eprintln!("- it's empty — skip it");
+                continue;
+            }
+            draw_plot(results_subset)?;
         }
-        draw_plot(sign_results_subset)?;
+    }
+
+    // Build tables
+    for operation in [Operation::Sign, Operation::Aggregate] {
+        let get_time = |curve: &str, t: u32| {
+            let mean = &results
+                .iter()
+                .find(|res| res.id.operation == operation && res.id.curve == curve && res.id.t == t)
+                .unwrap()
+                .mean;
+            let (time, unit) = prettify_unit(mean.estimate);
+            let error_ns = (mean.upper_bound - mean.lower_bound) / 2.;
+            let (error, error_unit) = prettify_unit(error_ns);
+            format!("{time:.1}{unit} ± {error:.1}{error_unit}")
+        };
+
+        let mut table = comfy_table::Table::new();
+        table
+            .load_preset(comfy_table::presets::ASCII_MARKDOWN)
+            .set_header(["", "ed25519", "ed448"])
+            .add_row([
+                "t=2".to_owned(),
+                get_time("ed25519", 2),
+                get_time("ed448", 2),
+            ])
+            .add_row([
+                "t=10".to_owned(),
+                get_time("ed25519", 10),
+                get_time("ed448", 10),
+            ])
+            .add_row([
+                "t=100".to_owned(),
+                get_time("ed25519", 100),
+                get_time("ed448", 100),
+            ])
+            .add_row([
+                "t=1024".to_owned(),
+                get_time("ed25519", 1024),
+                get_time("ed448", 1024),
+            ]);
+        eprintln!();
+        eprintln!("op = {operation}");
+        eprintln!("{table}");
     }
 
     Ok(())
