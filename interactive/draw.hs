@@ -36,6 +36,12 @@ main = do
                 , "parties in signing (amount)"
                 , "transferred (bytes)"
                 )
+            [name] ->
+                ( name
+                , "Protocol runtime"
+                , "simulated network delay (ms)"
+                , "measured time (ms)"
+                )
 
     isFile <- doesFileExist input
     drawCommands <- if isFile
@@ -43,14 +49,17 @@ main = do
             (header:measurements) <- readCsv input
             case header of
                 [_, m1, _s1, m2, _s2] -> pure $
-                    let points1 = [(read t :: Int, read y1 :: Int) | [t, y1, _, _, _] <- measurements]
-                        points2 = [(read t :: Int, read y2 :: Int) | [t, _, _, y2, _] <- measurements]
+                    let points1 = [(read t :: Int, read y1 :: Double) | [t, y1, _, _, _] <- measurements]
+                        points2 = [(read t :: Int, read y2 :: Double) | [t, _, _, y2, _] <- measurements]
                     in do
                         plot $ line m1 [points1]
                         plot $ line m2 [points2]
-                [_, m, _s] -> pure $
-                    let points = [(read t :: Int, read y :: Int) | [t, y, _] <- measurements]
-                    in plot $ line m [points]
+                [_, m, s] -> pure $
+                    let points = [(read t :: Int, read y :: Double) | [t, y, _] <- measurements]
+                        errors = [symErrPoint (read t :: Int) (read y :: Double) 0 (read s :: Double) | [t, y, s] <- measurements]
+                    in do
+                        plot $ line m [points]
+                        plot . liftEC $ plot_errbars_values .= errors
         else do
             files <- take 10 . sort <$> listDirectory input
             measurements <- traverse
@@ -58,7 +67,7 @@ main = do
                 (fmap (drop 1) . readCsv . ((input <> "/") <>))
                 files
             pure $ forM_ (zip measurements files) $ \(datas, filename) ->
-                let points = [(read x :: Int, read y :: Int) | [x, y, _s] <- datas]
+                let points = [(read x :: Int, read y :: Double) | [x, y, _s] <- datas]
                 in plot $ line filename [points]
 
     let output = dropExtension input <> ".png"

@@ -25,7 +25,7 @@ main = do
     case csvType of
         Left dirname -> createDirectoryIfMissing True dirname
         Right (filename, header) -> writeFile filename header
-    forM_ ([3, 5 .. 101] <> [200, 300 .. 1000]) $ \n -> do
+    forM_ ([3, 5 .. 101]) $ \n -> do
         -- generate keys
         let t = n `div` 2 + 1
         putStrLn $ "Running for n=" <> show n <> ", t=" <> show t
