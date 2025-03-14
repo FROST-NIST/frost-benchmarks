@@ -37,10 +37,7 @@ it's **819μs** for Ed448, and **70.8μs** for Ed25519 curve.
 
 ### Round 2 - Signing
 
-Benchmarks were done for each supported curve, with threshold value ranging from t=2 to t=100,
-with each experiment we increased threshold value at most by 5.
-
-The performance scales linearly:
+Benchmarks were done for each supported curve, with threshold value ranging from t=2 to t=1024:
 
 <table>
   <thead><tr><th>t</th><th>hardware</th><th>ed25519</th><th>ed448</th></tr></thead>
@@ -61,10 +58,7 @@ The performance scales linearly:
 ![Signing Round Perf max t=1024](./results/sign_nist_all_curves_t1024.svg)
 
 ### Signature Aggregation
-Benchmarks were done for each supported curve, with threshold value ranging from t=2 to t=100,
-with each experiment we increased threshold value at most by 5.
-
-The performance scales linearly:
+Benchmarks were done for each supported curve, with threshold value ranging from t=2 to t=1024:
 
 <table>
   <thead><tr><th>t</th><th>hardware</th><th>ed25519</th><th>ed448</th></tr></thead>
