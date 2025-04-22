@@ -1,7 +1,7 @@
 <svg width="1280" height="960" viewBox="0 0 1280 960" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="0" width="1280" height="960" opacity="1" fill="#FFFFFF" stroke="none"/>
 <text x="640" y="25" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24.193548387096776" opacity="1" fill="#000000">
-Signature Aggregation, t = 2..10, max error ±1.6μs
+Signature Aggregation, t = 2..10, max error ±2.2μs
 </text>
 <line opacity="0.1" stroke="#000000" stroke-width="1" x1="120" y1="879" x2="120" y2="54"/>
 <line opacity="0.1" stroke="#000000" stroke-width="1" x1="262" y1="879" x2="262" y2="54"/>
@@ -69,7 +69,7 @@ Signature Aggregation, t = 2..10, max error ±1.6μs
 <line opacity="0.1" stroke="#000000" stroke-width="1" x1="120" y1="80" x2="1259" y2="80"/>
 <line opacity="0.1" stroke="#000000" stroke-width="1" x1="120" y1="65" x2="1259" y2="65"/>
 <text x="20" y="467" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="20.161290322580644" opacity="1" fill="#000000" transform="rotate(270, 20, 467)">
-Mean, μs
+Mean, ms
 </text>
 <text x="690" y="940" dy="-0.5ex" text-anchor="middle" font-family="sans-serif" font-size="20.161290322580644" opacity="1" fill="#000000">
 t
@@ -95,23 +95,23 @@ t
 </text>
 <polyline fill="none" opacity="1" stroke="#000000" stroke-width="1" points="114,879 119,879 "/>
 <text x="110" y="731" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
-500.0
+0.5
 </text>
 <polyline fill="none" opacity="1" stroke="#000000" stroke-width="1" points="114,731 119,731 "/>
 <text x="110" y="583" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
-1000.0
+1.0
 </text>
 <polyline fill="none" opacity="1" stroke="#000000" stroke-width="1" points="114,583 119,583 "/>
 <text x="110" y="435" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
-1500.0
+1.5
 </text>
 <polyline fill="none" opacity="1" stroke="#000000" stroke-width="1" points="114,435 119,435 "/>
 <text x="110" y="287" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
-2000.0
+2.0
 </text>
 <polyline fill="none" opacity="1" stroke="#000000" stroke-width="1" points="114,287 119,287 "/>
 <text x="110" y="139" dy="0.5ex" text-anchor="end" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
-2500.0
+2.5
 </text>
 <polyline fill="none" opacity="1" stroke="#000000" stroke-width="1" points="114,139 119,139 "/>
 <polyline fill="none" opacity="1" stroke="#000000" stroke-width="1" points="120,880 1259,880 "/>
@@ -152,15 +152,25 @@ t
 </text>
 <polyline fill="none" opacity="1" stroke="#000000" stroke-width="1" points="1259,880 1259,885 "/>
 <polyline fill="none" opacity="1" stroke="#FF0000" stroke-width="1" points="120,336 547,232 1259,54 "/>
-<polyline fill="none" opacity="1" stroke="#0000FF" stroke-width="1" points="120,806 547,785 1259,750 "/>
-<rect x="1134" y="436" width="121" height="61" opacity="0.8" fill="#FFFFFF" stroke="none"/>
-<rect x="1134" y="436" width="121" height="61" opacity="1" fill="none" stroke="#000000"/>
-<text x="1174" y="446" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
-ed448
+<polyline fill="none" opacity="1" stroke="#0000FF" stroke-width="1" points="120,583 547,526 1259,431 "/>
+<polyline fill="none" opacity="1" stroke="#FF00FF" stroke-width="1" points="120,806 547,785 1259,750 "/>
+<polyline fill="none" opacity="1" stroke="#00FF00" stroke-width="1" points="120,830 547,816 1259,794 "/>
+<rect x="1068" y="411" width="187" height="111" opacity="0.8" fill="#FFFFFF" stroke="none"/>
+<rect x="1068" y="411" width="187" height="111" opacity="1" fill="none" stroke="#000000"/>
+<text x="1108" y="421" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
+ed448, c5.xlarge
 </text>
-<text x="1174" y="471" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
-ed25519
+<text x="1108" y="446" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
+ed448, Mac M1
 </text>
-<polyline fill="none" opacity="1" stroke="#FF0000" stroke-width="1" points="1144,454 1164,454 "/>
-<polyline fill="none" opacity="1" stroke="#0000FF" stroke-width="1" points="1144,479 1164,479 "/>
+<text x="1108" y="471" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
+ed25519, c5.xlarge
+</text>
+<text x="1108" y="496" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
+ed25519, Mac M1
+</text>
+<polyline fill="none" opacity="1" stroke="#FF0000" stroke-width="1" points="1078,429 1098,429 "/>
+<polyline fill="none" opacity="1" stroke="#0000FF" stroke-width="1" points="1078,454 1098,454 "/>
+<polyline fill="none" opacity="1" stroke="#FF00FF" stroke-width="1" points="1078,479 1098,479 "/>
+<polyline fill="none" opacity="1" stroke="#00FF00" stroke-width="1" points="1078,504 1098,504 "/>
 </svg>

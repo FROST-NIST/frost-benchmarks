@@ -1,7 +1,7 @@
 <svg width="1280" height="960" viewBox="0 0 1280 960" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="0" width="1280" height="960" opacity="1" fill="#FFFFFF" stroke="none"/>
 <text x="640" y="25" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24.193548387096776" opacity="1" fill="#000000">
-Round 2 - Sign, t = 2..1024, max error ±81.5μs
+Round 2 - Sign, t = 2..1024, max error ±6.8ms
 </text>
 <line opacity="0.1" stroke="#000000" stroke-width="1" x1="128" y1="879" x2="128" y2="54"/>
 <line opacity="0.1" stroke="#000000" stroke-width="1" x1="140" y1="879" x2="140" y2="54"/>
@@ -262,15 +262,25 @@ t
 </text>
 <polyline fill="none" opacity="1" stroke="#000000" stroke-width="1" points="1232,880 1232,885 "/>
 <polyline fill="none" opacity="1" stroke="#FF0000" stroke-width="1" points="120,874 123,872 128,868 134,864 140,860 145,856 151,852 156,848 162,844 167,841 173,837 179,833 184,829 190,825 195,821 201,817 206,813 212,809 218,805 223,801 229,797 234,793 240,789 245,786 251,782 260,775 284,758 340,718 396,679 452,640 507,600 563,557 619,519 675,479 730,439 786,397 842,356 897,317 953,275 1009,234 1065,196 1120,153 1176,115 1232,70 1259,54 "/>
-<polyline fill="none" opacity="1" stroke="#0000FF" stroke-width="1" points="120,879 123,878 128,877 134,877 140,876 145,875 151,874 156,874 162,873 167,872 173,871 179,870 184,870 190,869 195,868 201,867 206,867 212,866 218,865 223,865 229,864 234,863 240,862 245,862 251,861 260,860 284,856 340,849 396,842 452,834 507,827 563,820 619,813 675,805 730,798 786,790 842,782 897,775 953,767 1009,760 1065,751 1120,744 1176,736 1232,726 1259,722 "/>
-<rect x="1134" y="436" width="121" height="61" opacity="0.8" fill="#FFFFFF" stroke="none"/>
-<rect x="1134" y="436" width="121" height="61" opacity="1" fill="none" stroke="#000000"/>
-<text x="1174" y="446" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
-ed448
+<polyline fill="none" opacity="1" stroke="#0000FF" stroke-width="1" points="120,876 123,875 128,873 134,871 140,869 145,867 151,864 156,862 162,860 167,858 173,856 179,854 184,851 190,849 195,847 201,845 206,843 212,841 218,839 223,836 229,834 234,832 240,830 245,828 251,825 260,822 284,812 340,791 396,769 452,746 507,724 563,672 619,682 675,659 730,636 786,607 842,583 897,556 953,505 1009,492 1065,468 1120,451 1176,431 1232,400 1259,403 "/>
+<polyline fill="none" opacity="1" stroke="#FF00FF" stroke-width="1" points="120,879 123,878 128,877 134,877 140,876 145,875 151,874 156,874 162,873 167,872 173,871 179,870 184,870 190,869 195,868 201,867 206,867 212,866 218,865 223,865 229,864 234,863 240,862 245,862 251,861 260,860 284,856 340,849 396,842 452,834 507,827 563,820 619,813 675,805 730,798 786,790 842,782 897,775 953,767 1009,760 1065,751 1120,744 1176,736 1232,726 1259,722 "/>
+<polyline fill="none" opacity="1" stroke="#00FF00" stroke-width="1" points="120,879 123,879 128,878 134,878 140,877 145,877 151,876 156,874 162,874 167,873 173,873 179,872 184,872 190,871 195,871 201,871 206,871 212,870 218,869 223,869 229,866 234,866 240,865 245,865 251,865 260,863 284,862 340,855 396,853 452,847 507,843 563,835 619,831 675,825 730,821 786,814 842,810 897,803 953,800 1009,793 1065,786 1120,784 1176,777 1232,772 1259,768 "/>
+<rect x="1068" y="411" width="187" height="111" opacity="0.8" fill="#FFFFFF" stroke="none"/>
+<rect x="1068" y="411" width="187" height="111" opacity="1" fill="none" stroke="#000000"/>
+<text x="1108" y="421" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
+ed448, c5.xlarge
 </text>
-<text x="1174" y="471" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
-ed25519
+<text x="1108" y="446" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
+ed448, Mac M1
 </text>
-<polyline fill="none" opacity="1" stroke="#FF0000" stroke-width="1" points="1144,454 1164,454 "/>
-<polyline fill="none" opacity="1" stroke="#0000FF" stroke-width="1" points="1144,479 1164,479 "/>
+<text x="1108" y="471" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
+ed25519, c5.xlarge
+</text>
+<text x="1108" y="496" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
+ed25519, Mac M1
+</text>
+<polyline fill="none" opacity="1" stroke="#FF0000" stroke-width="1" points="1078,429 1098,429 "/>
+<polyline fill="none" opacity="1" stroke="#0000FF" stroke-width="1" points="1078,454 1098,454 "/>
+<polyline fill="none" opacity="1" stroke="#FF00FF" stroke-width="1" points="1078,479 1098,479 "/>
+<polyline fill="none" opacity="1" stroke="#00FF00" stroke-width="1" points="1078,504 1098,504 "/>
 </svg>
