@@ -66,16 +66,19 @@ Round complexity is fixed.
 
 ## Analysis
 
-Experiments show that memory complexity is hard to analyze because of the
-behaviour of the allocator in the implementation: the allocations are done in
-big steps.
+Experiments measuring memory usage show the patterns of an underlying system
+allocating memory at powers of two. However beyond that we can note that memory
+usage grows linearly.
 
-Communication complexity measurements show that data size sent is linear in the
-amount of parties, which is expected as each message is of fixed length. Since
-all messages are broadcasted, the total amount of data received in the system
-can be expected to be quadratic in the amount of parties, which is shown in the
-benchmark.
+Communication complexity measurements show that data size sent is constant,
+which is expected since each party only broadcasts a message of fixed length.
+It is then expected that the traffic each party receives is linear in the
+amount of parties participating, each one receives a fixed-size message from
+every party.
 
 Networking time measurements show them to be linear, which is expected from a
 protocol with fixed-round structure. They also show that the networking time
-dominates computation time.
+dominates computation time for small amount of parties, and for a large amount
+of parties, we start noticing the effect of all the parties running on one
+machine: as they start to compete for processor time, we start observing
+impredictable performance of rounds, which dominates simulated network time.
