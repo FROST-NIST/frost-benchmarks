@@ -1,10 +1,10 @@
 #!/usr/bin/env nix-shell
-#! nix-shell -p "haskellPackages.ghcWithPackages (p: with p; [Chart Chart-cairo])" -i runghc
+#! nix-shell -p "haskellPackages.ghcWithPackages (p: with p; [Chart Chart-diagrams])" -i runghc
 
-import Control.Monad (forM_)
+import Control.Monad (forM_, when)
 import Data.List (sort)
 import Graphics.Rendering.Chart.Easy
-import Graphics.Rendering.Chart.Backend.Cairo (toFile, fo_size)
+import Graphics.Rendering.Chart.Backend.Diagrams (toFile, fo_size, fo_format, FileFormat(SVG))
 import System.Environment (getArgs)
 import System.Directory (listDirectory, doesFileExist)
 import System.FilePath (dropExtension)
@@ -50,15 +50,21 @@ main = do
             case header of
                 [_, m1, _s1, m2, _s2] -> pure $
                     let points1 = [(read t :: Int, read y1 :: Double) | [t, y1, _, _, _] <- measurements]
+                        errors1 = [symErrPoint (read t :: Int) (read y1 :: Double) 0 (read s1 :: Double) | [t, y1, s1, _, _] <- measurements]
                         points2 = [(read t :: Int, read y2 :: Double) | [t, _, _, y2, _] <- measurements]
+                        errors2 = [symErrPoint (read t :: Int) (read y2 :: Double) 0 (read s2 :: Double) | [t, _, _, y2, s2] <- measurements]
                     in do
                         plot $ line m1 [points1]
                         plot $ line m2 [points2]
+                        -- todo: maybe remove them, they are always zero
+                        plot . liftEC $ plot_errbars_values .= errors1
+                        plot . liftEC $ plot_errbars_values .= errors2
                 [_, m, s] -> pure $
                     let points = [(read t :: Int, read y :: Double) | [t, y, _] <- measurements]
                         errors = [symErrPoint (read t :: Int) (read y :: Double) 0 (read s :: Double) | [t, y, s] <- measurements]
                     in do
                         plot $ line m [points]
+                        -- todo: maybe remove them, they are always zero
                         plot . liftEC $ plot_errbars_values .= errors
         else do
             files <- take 10 . sort <$> listDirectory input
@@ -68,10 +74,13 @@ main = do
                 files
             pure $ forM_ (zip measurements files) $ \(datas, filename) ->
                 let points = [(read x :: Int, read y :: Double) | [x, y, _s] <- datas]
-                in plot $ line filename [points]
+                    errors = [symErrPoint (read t :: Int) (read y :: Double) 0 (read s :: Double) | [t, y, s] <- datas]
+                in do
+                    plot $ line filename [points]
+                    plot . liftEC $ plot_errbars_values .= errors
 
-    let output = dropExtension input <> ".png"
-    let fopts = def & fo_size .~ (1000, 1000)
+    let output = dropExtension input <> ".svg"
+    let fopts = def & fo_size .~ (1000, 1000) & fo_format .~ SVG
     toFile fopts output $ do
         layout_all_font_styles . font_size .= 14
         layout_title .= title
