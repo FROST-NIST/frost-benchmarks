@@ -2,7 +2,7 @@
 #! nix-shell -p "haskellPackages.ghcWithPackages (p: with p; [Chart Chart-diagrams])" -i runghc
 
 import Control.Monad (forM_, when)
-import Data.List (sort)
+import Data.List (isPrefixOf, sort)
 import Graphics.Rendering.Chart.Easy
 import Graphics.Rendering.Chart.Backend.Diagrams (toFile, fo_size, fo_format, FileFormat(SVG))
 import System.Environment (getArgs)
@@ -12,31 +12,32 @@ import System.FilePath (dropExtension)
 main = do
     args <- getArgs
     let (input, title, x_name, y_name) = case args of
-            [name@"coordinator-measurements"] ->
+            [name]
+                | "coordinator-measurements" `isPrefixOf` name ->
                 ( name
                 , "Protocol runtime measured by coordinator"
                 , "simulated network delay (ms)"
                 , "measured time (ms)"
                 )
-            [name@"party-measurements"] ->
+                | "party-measurements" `isPrefixOf` name ->
                 ( name
                 , "Protocol runtime measured by parties, average"
                 , "simulated network delay (ms)"
                 , "measured time (ms)"
                 )
-            [name@"max-memory.csv"] ->
+                | "max-memory" `isPrefixOf` name ->
                 ( name
                 , "Maximum memory used by parties, average"
                 , "parties in signing (amount)"
                 , "allocation (bytes)"
                 )
-            [name@"network-size.csv"] ->
+                | "network-size" `isPrefixOf` name ->
                 ( name
                 , "Data transferred between parties"
                 , "parties in signing (amount)"
                 , "transferred (bytes)"
                 )
-            [name] ->
+                | otherwise ->
                 ( name
                 , "Protocol runtime"
                 , "simulated network delay (ms)"
@@ -56,25 +57,25 @@ main = do
                     in do
                         plot $ line m1 [points1]
                         plot $ line m2 [points2]
-                        -- todo: maybe remove them, they are always zero
-                        plot . liftEC $ plot_errbars_values .= errors1
-                        plot . liftEC $ plot_errbars_values .= errors2
+                        -- don't plot errors as they are zero anyways
+                        -- plot . liftEC $ plot_errbars_values .= errors1
+                        -- plot . liftEC $ plot_errbars_values .= errors2
                 [_, m, s] -> pure $
                     let points = [(read t :: Int, read y :: Double) | [t, y, _] <- measurements]
                         errors = [symErrPoint (read t :: Int) (read y :: Double) 0 (read s :: Double) | [t, y, s] <- measurements]
                     in do
                         plot $ line m [points]
-                        -- todo: maybe remove them, they are always zero
-                        plot . liftEC $ plot_errbars_values .= errors
+                        -- don't plot errors as they are zero anyways
+                        -- plot . liftEC $ plot_errbars_values .= errors
         else do
-            files <- take 10 . sort <$> listDirectory input
+            files <- sparseish 20 4 . sort <$> listDirectory input
             measurements <- traverse
                 -- drop csv header
                 (fmap (drop 1) . readCsv . ((input <> "/") <>))
                 files
             pure $ forM_ (zip measurements files) $ \(datas, filename) ->
                 let points = [(read x :: Int, read y :: Double) | [x, y, _s] <- datas]
-                    errors = [symErrPoint (read t :: Int) (read y :: Double) 0 (read s :: Double) | [t, y, s] <- datas]
+                    errors = [symErrPoint (read t :: Int) (read y :: Double) 0 (read s :: Double) | [t, y, s] <- datas, read s >= (50 :: Double)]
                 in do
                     plot $ line filename [points]
                     plot . liftEC $ plot_errbars_values .= errors
@@ -96,3 +97,15 @@ readCsv path = map (splitBy ',') . lines <$> readFile path
         splitBy char xs =
             let (i, t) = span (/= char) xs
             in i : splitBy char (drop 1 t)
+
+sparse :: Int -> [a] -> [a]
+sparse gap = go 0 where
+    go _ [] = []
+    go 0 (x:xs) = x : go gap xs
+    go n xs = go 0 $ drop (gap - 1) xs
+
+sparseish :: Int -> Int -> [a] -> [a]
+sparseish initialGap delta = go 0 initialGap where
+    go _ _ [] = []
+    go 0 gap (x:xs) = x : go gap (gap - delta) xs
+    go n gap xs = go 0 gap $ drop (gap - 1) xs

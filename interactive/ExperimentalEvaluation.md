@@ -30,7 +30,8 @@ added before sending a message.
 We measure maximum memory allocated by each party during the protocol. This
 measurement is averaged out over each party over 5 runs.
 
-![Memory complexity](./max-memory.svg)
+![Memory complexity on mac](./max-memory-mac.svg)
+![Memory complexity on ec2](./max-memory-ec2.svg)
 
 ### Perf2. Processing time
 
@@ -42,7 +43,8 @@ Each party measures the amount of bytes it sent during the protocol, and the
 amount of bytes it received. This measurement is summed over each party and
 averaged over 5 runs.
 
-![Communication complexity](./network-size.svg)
+![Communication complexity on mac](./network-size-mac.svg)
+![Communication complexity on ec2](./network-size-ec2.svg)
 
 ### Perf4. Networking time
 
@@ -53,8 +55,10 @@ protocol on the coordinator. In each case, the measurements were averaged out
 over five runs, and with multiple parties measuring, they were averaged over
 each party. The results didn't differ noticably.
 
-![Networking time](./party-measurements.svg)
-![Networking time](./coordinator-measurements.svg)
+![Networking time](./party-measurements-mac.svg)
+![Networking time](./party-measurements-ec2.svg)
+![Networking time](./coordinator-measurements-mac.svg)
+![Networking time](./coordinator-measurements-ec2.svg)
 
 ### Perf5. Round complexity
 
