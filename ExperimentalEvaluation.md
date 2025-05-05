@@ -39,9 +39,11 @@ is independent of threshold value). Then, performance was statistically analyzed
 [criterion] benchmarking library which removed outliers from the results and estimated a
 mean performance of each round.
 
+[criterion]: https://bheisler.github.io/criterion.rs/book/criterion_rs.html
+
 All interactive measurements are parameterized by `t` - amount of parties
-participating in signing.  
-Non interactive benchmarks are parameterized by `t` for signing and signature aggregation rounds, and by curve for everything. The curve choice is between Ed25519 and Ed448.  
+participating in signing.
+Non interactive benchmarks are parameterized by `t` for signing and signature aggregation rounds, and by curve for everything. The curve choice is between Ed25519 and Ed448.
 Some interactive protocols are parameterized by ping - simulated network delay
 added before sending a message.
 
@@ -52,8 +54,8 @@ added before sending a message.
 We measure maximum memory allocated by each party during the protocol. This
 measurement is averaged out over each party over 5 runs.
 
-![Memory complexity on mac](./max-memory-mac.svg)
-![Memory complexity on ec2](./max-memory-ec2.svg)
+![Memory complexity on mac](./interactive/max-memory-mac.svg)
+![Memory complexity on ec2](./interactive/max-memory-ec2.svg)
 
 ### Perf2. Processing time
 
@@ -121,8 +123,8 @@ Each party measures the amount of bytes it sent during the protocol, and the
 amount of bytes it received. This measurement is summed over each party and
 averaged over 5 runs.
 
-![Communication complexity on mac](./network-size-mac.svg)
-![Communication complexity on ec2](./network-size-ec2.svg)
+![Communication complexity on mac](./interactive/network-size-mac.svg)
+![Communication complexity on ec2](./interactive/network-size-ec2.svg)
 
 ### Perf4. Networking time
 
@@ -134,10 +136,10 @@ over five runs, and with multiple parties measuring, they were averaged over
 each party. The results measured by the parties suffered from having too much
 noise at higher __n__ values, but are included here for completeness.
 
-![Networking time](./party-measurements-mac.svg)
-![Networking time](./party-measurements-ec2.svg)
-![Networking time](./coordinator-measurements-mac.svg)
-![Networking time](./coordinator-measurements-ec2.svg)
+![Networking time](./interactive/party-measurements-mac.svg)
+![Networking time](./interactive/party-measurements-ec2.svg)
+![Networking time](./interactive/coordinator-measurements-mac.svg)
+![Networking time](./interactive/coordinator-measurements-ec2.svg)
 
 ### Perf5. Round complexity
 
