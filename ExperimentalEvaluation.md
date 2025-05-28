@@ -1,6 +1,4 @@
-# M4: Interactive benchmarks
-
-## Experimental setting
+# 7. Experimental evaluation
 
 Interactive benchmarks measure computational resources consumed by multiple
 parties when running the FROST protocol reference implementation. The parties
@@ -21,16 +19,19 @@ ahead of time, and the final signature is reconstructed at third party which ach
 better performance).
 Non-interactive benchmark results are presented in section `Perf2`.
 
+## 7.1. Experimental setting
+
 All measurements were done on two machines for comparison:
-* AWS EC2 c5.xlarge instance which has 4 vCPU of Intel(R) Xeon(R) Platinum 8124M CPU @ 3.00GHz, 8 GiB of RAM, and NVMe-based SSD.
-* Apple MacBook Pro with an M1 Pro chip, and 32 GiB of RAM
+* AWS EC2 c5.xlarge instance which has 4 vCPU of Intel(R) Xeon(R) Platinum 8124M CPU @ 3.00GHz, 8 GiB of RAM, and NVMe-based SSD
+* Apple MacBook Pro with an M1 Pro chip, 8-core ARM64 CPU @ 3.22GHz, and 32 GiB of RAM
 
 In interactive benchmarks, all parties are ran on a single machine, and
 networking time is simulated. That is, either the coordinator or each party
-adds a fixed delay before sending its message to simulate the time in flight
-for the message. In each benchmark only one side of the conversation adds
-network delay; this way, this delay can be considered a "ping", or a delay of
-the round trip - a delay of the packet in flight is thus `ping / 2`.
+adds a fixed delay in the networking layer before sending its message to
+simulate the time in flight for the message. In each benchmark only one side of
+the conversation adds network delay; this way, this delay can be considered a
+"ping", or a delay of the round trip - a delay of the packet in flight is thus
+`ping / 2`.
 
 In Non Interactive benchmarks, we were simulating FROST protocol execution and measuring
 performance of each individual round for each supported curve and various values of
@@ -72,19 +73,16 @@ The performance scales linearly:
 * For Ed448 curve, from **864.3μs** for t=2, to **13.1ms** for t=100
 * For Ed25519 curve, from **198.8μs** for t=2, to **2.4ms** for t=100
 
-<table>
-  <thead><tr><th>t</th><th>hardware</th><th>ed25519</th><th>ed448</th></tr></thead>
-  <tbody>
-    <tr><td rowspan=2>2</td><td>c5.xlarge</td><td>126.8μs ± 1.1μs</td><td>815.2μs ± 128.5ns</td></tr>
-    <tr><td>Mac M1</td><td>82.5μs ± 120.9ns</td><td>465.8μs ± 1.4μs</td></tr>
-    <tr><td rowspan=2>10</td><td>c5.xlarge</td><td>319.4μs ± 2.7μs</td><td>1.8ms ± 766.7ns</td></tr>
-    <tr><td>Mac M1</td><td>205.5μs ± 289.0ns</td><td>982.2μs ± 1.3μs</td></tr>
-    <tr><td rowspan=2>100</td><td>c5.xlarge</td><td>2.4ms ± 1.5μs</td><td>12.4ms ± 5.6μs</td></tr>
-    <tr><td>Mac M1</td><td>2.0ms ± 25.7μs</td><td>6.9ms ± 11.2μs</td></tr>
-    <tr><td rowspan=2>1024</td><td>c5.xlarge</td><td>23.7ms ± 12.7μs</td><td>124.7ms ± 49.6μs</td></tr>
-    <tr><td>Mac M1</td><td>16.8ms ± 94.1μs</td><td>72.0ms ± 491.2μs</td></tr>
-  </tbody>
-</table>
+| t    | hardware  | ed25519           | ed448             |
+| ---  | --------  | -------           | -----             |
+| 2    | c5.xlarge | 126.8μs ± 1.1μs   | 815.2μs ± 128.5ns |
+| 2    | Mac M1    | 82.5μs ± 120.9ns  | 465.8μs ± 1.4μs   |
+| 10   | c5.xlarge | 319.4μs ± 2.7μs   | 1.8ms ± 766.7ns   |
+| 10   | Mac M1    | 205.5μs ± 289.0ns | 982.2μs ± 1.3μs   |
+| 100  | c5.xlarge | 2.4ms ± 1.5μs     | 12.4ms ± 5.6μs    |
+| 100  | Mac M1    | 2.0ms ± 25.7μs    | 6.9ms ± 11.2μs    |
+| 1024 | c5.xlarge | 23.7ms ± 12.7μs   | 124.7ms ± 49.6μs  |
+| 1024 | Mac M1    | 16.8ms ± 94.1μs   | 72.0ms ± 491.2μs  |
 
 ![Signing Round Perf max t=10](./non_interactive/results/sign_nist_all_curves_t10.svg)
 ![Signing Round Perf max t=100](./non_interactive/results/sign_nist_all_curves_t100.svg)
@@ -97,34 +95,23 @@ The performance scales linearly:
 * For Ed448 curve, from **1.9ms** for t=2, to **14.3ms** for t=100
 * For Ed25519 curve, from **222μs** for t=2, to **2.5ms** for t=100
 
-<table>
-  <thead><tr><th>t</th><th>hardware</th><th>ed25519</th><th>ed448</th></tr></thead>
-  <tbody>
-    <tr><td rowspan=2>2</td><td>c5.xlarge</td><td>248.8μs ± 629.1ns</td><td>1.8ms ± 571.6ns</td></tr>
-    <tr><td>Mac M1</td><td>166.4μs ± 194.8ns</td><td>1.0ms ± 1.2μs</td></tr>
-    <tr><td rowspan=2>10</td><td>c5.xlarge</td><td>436.1μs ± 249.0ns</td><td>2.8ms ± 1.3μs</td></tr>
-    <tr><td>Mac M1</td><td>288.2μs ± 671.7ns</td><td>1.5ms ± 2.2μs</td></tr>
-    <tr><td rowspan=2>100</td><td>c5.xlarge</td><td>2.4ms ± 1.6μs</td><td>13.6ms ± 4.0μs</td></tr>
-    <tr><td>Mac M1</td><td>1.9ms ± 59.2μs</td><td>7.8ms ± 58.8μs</td></tr>
-    <tr><td rowspan=2>1024</td><td>c5.xlarge</td><td>24.1ms ± 13.4μs</td><td>127.5ms ± 82.7μs</td></tr>
-    <tr><td>Mac M1</td><td>19.9ms ± 244.7μs</td><td>72.2ms ± 451.0μs</td></tr>
-  </tbody>
-</table>
+| t    | hardware  | ed25519           | ed448            |
+| ---  | --------  | -------           | -----            |
+| 2    | c5.xlarge | 248.8μs ± 629.1ns | 1.8ms ± 571.6ns  |
+| 2    | Mac M1    | 166.4μs ± 194.8ns | 1.0ms ± 1.2μs    |
+| 10   | c5.xlarge | 436.1μs ± 249.0ns | 2.8ms ± 1.3μs    |
+| 10   | Mac M1    | 288.2μs ± 671.7ns | 1.5ms ± 2.2μs    |
+| 100  | c5.xlarge | 2.4ms ± 1.6μs     | 13.6ms ± 4.0μs   |
+| 100  | Mac M1    | 1.9ms ± 59.2μs    | 7.8ms ± 58.8μs   |
+| 1024 | c5.xlarge | 24.1ms ± 13.4μs   | 127.5ms ± 82.7μs |
+| 1024 | Mac M1    | 19.9ms ± 244.7μs  | 72.2ms ± 451.0μs |
+
 
 ![Aggregation Perf max t=10](./non_interactive/results/aggregate_nist_all_curves_t10.svg)
 ![Aggregation Perf max t=100](./non_interactive/results/aggregate_nist_all_curves_t100.svg)
 ![Aggregation Perf max t=1024](./non_interactive/results/aggregate_nist_all_curves_t1024.svg)
 
-### Perf3. Communication complexity
-
-Each party measures the amount of bytes it sent during the protocol, and the
-amount of bytes it received. This measurement is summed over each party and
-averaged over 5 runs.
-
-![Communication complexity on mac](./network-size-mac.svg)
-![Communication complexity on ec2](./network-size-ec2.svg)
-
-### Perf4. Networking time
+#### Complete protocol with simulated network
 
 This was measured in two different ways: add simulated network delay to the
 coordinator and measure the time to complete the protocol on each party, or add
@@ -139,11 +126,20 @@ noise at higher __n__ values, but are included here for completeness.
 ![Networking time](./coordinator-measurements-mac.svg)
 ![Networking time](./coordinator-measurements-ec2.svg)
 
-### Perf5. Round complexity
+### Perf3. Communication complexity
+
+Each party measures the amount of bytes it sent during the protocol, and the
+amount of bytes it received. This measurement is summed over each party and
+averaged over 5 runs.
+
+![Communication complexity on mac](./network-size-mac.svg)
+![Communication complexity on ec2](./network-size-ec2.svg)
+
+### Perf4. Round complexity
 
 Round complexity is fixed.
 
-## Analysis
+## 7.3. Analysis
 
 Experiments measuring memory usage show the patterns of an underlying system
 allocating memory at powers of two. However beyond that we can note that memory
