@@ -22,6 +22,7 @@ Non-interactive benchmark results are presented in section `Perf2`.
 ## 7.1. Experimental setting
 
 All measurements were done on two machines for comparison:
+
 * AWS EC2 c5.xlarge instance which has 4 vCPU of Intel(R) Xeon(R) Platinum 8124M CPU @ 3.00GHz, 8 GiB of RAM, and NVMe-based SSD
 * Apple MacBook Pro with an M1 Pro chip, 8-core ARM64 CPU @ 3.22GHz, and 32 GiB of RAM
 
@@ -70,6 +71,7 @@ it's **819μs** for Ed448, and **70.8μs** for Ed25519 curve.
 Benchmarks were done for each supported curve, with threshold value ranging from t=2 to t=1024:
 
 The performance scales linearly:
+
 * For Ed448 curve, from **864.3μs** for t=2, to **13.1ms** for t=100
 * For Ed25519 curve, from **198.8μs** for t=2, to **2.4ms** for t=100
 
@@ -92,6 +94,7 @@ The performance scales linearly:
 Benchmarks were done for each supported curve, with threshold value ranging from t=2 to t=1024:
 
 The performance scales linearly:
+
 * For Ed448 curve, from **1.9ms** for t=2, to **14.3ms** for t=100
 * For Ed25519 curve, from **222μs** for t=2, to **2.5ms** for t=100
 
