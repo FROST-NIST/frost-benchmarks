@@ -1,10 +1,10 @@
 #!/usr/bin/env nix-shell
-#! nix-shell -p "haskellPackages.ghcWithPackages (p: with p; [Chart Chart-diagrams])" -i runghc
+#! nix-shell -p "haskellPackages.ghcWithPackages (p: with p; [Chart Chart-cairo])" -i runghc
 
 import Control.Monad (forM_, when)
 import Data.List (isPrefixOf, sort)
 import Graphics.Rendering.Chart.Easy
-import Graphics.Rendering.Chart.Backend.Diagrams (toFile, fo_size, fo_format, FileFormat(SVG))
+import Graphics.Rendering.Chart.Backend.Cairo (toFile, fo_size, fo_format, FileFormat(SVG))
 import System.Environment (getArgs)
 import System.Directory (listDirectory, doesFileExist)
 import System.FilePath (dropExtension)
