@@ -16,9 +16,10 @@ async fn main() {
         coordinator(t, measurement).await;
     } else if command == "party" {
         let key_file = args.next().unwrap();
+        let deviate = args.next().map(|s| s == "--deviate").unwrap_or(false);
         let keys = std::fs::read(key_file).unwrap();
         let keys = serde_json::from_slice(&keys).unwrap();
-        party(keys).await;
+        party(keys, deviate).await;
     } else if command == "keygen" {
         let n: u16 = args.next().unwrap().parse().unwrap();
         let t: u16 = args.next().unwrap().parse().unwrap();
@@ -85,9 +86,11 @@ async fn coordinator(t: u16, measurement: String) {
 
         // send the commitments to everyone
         let comms_bytes = serde_json::to_vec(&comms_and_message).unwrap();
-        join_all(parties.iter_mut().map(|sock| {
-            write_packet_with_delay(sock, &comms_bytes, coordinator_delay)
-        }))
+        join_all(
+            parties
+                .iter_mut()
+                .map(|sock| write_packet_with_delay(sock, &comms_bytes, coordinator_delay)),
+        )
         .await;
 
         // round 2: collect partial signatures for the message
@@ -105,13 +108,17 @@ async fn coordinator(t: u16, measurement: String) {
         let public_key_package = std::fs::read("temp-keys/public.json").unwrap();
         let public_key_package: frost::keys::PublicKeyPackage =
             serde_json::from_slice(&public_key_package).unwrap();
-        let signature =
-            frost::aggregate(&signing_package, &partial_sigs, &public_key_package).unwrap();
-        public_key_package
-            .verifying_key()
-            .verify(message, &signature)
-            .unwrap();
-        // signature is valid
+        let mb_signature =
+            frost::aggregate(&signing_package, &partial_sigs, &public_key_package);
+        match mb_signature {
+            Ok(signature) => public_key_package
+                .verifying_key()
+                .verify(message, &signature)
+                .unwrap(),
+            Err(frost::Error::InvalidSignatureShare {..}) => (), // Invalid signature because of deviation
+            Err(e) => panic!("can't reconstruct signature: {e}"),
+        }
+        // signature done
 
         let coordinator_time = start.elapsed();
 
@@ -231,7 +238,7 @@ struct PartyStats {
     total_sent: usize,
 }
 
-async fn party(key_package: frost::keys::KeyPackage) {
+async fn party(key_package: frost::keys::KeyPackage, deviate: bool) {
     let mut socket = TcpStream::connect("127.0.0.1:1337".to_owned())
         .await
         .unwrap();
@@ -242,6 +249,7 @@ async fn party(key_package: frost::keys::KeyPackage) {
     async fn signing_pipeline(
         sock: &mut TcpStream,
         key_package: &frost::keys::KeyPackage,
+        deviate: bool,
         delay: Duration,
     ) {
         /*
@@ -268,9 +276,19 @@ async fn party(key_package: frost::keys::KeyPackage) {
         // receive commitments
         let comms_and_message = read_packet(sock).await;
         size_recvd += comms_and_message.len();
-        let (comms, message): (_, Vec<u8>) = serde_json::from_slice(&comms_and_message).unwrap();
+        let (mut comms, message): (std::collections::BTreeMap<_, _>, Vec<u8>) =
+            serde_json::from_slice(&comms_and_message).unwrap();
 
         // round 2: send partial signature for message
+        let nonces = if deviate {
+            // generate a share unrelated to commitment for deviation
+            let r =
+                frost_ed25519::round1::SigningNonces::new(key_package.signing_share(), &mut rng);
+            *comms.get_mut(key_package.identifier()).unwrap() = r.commitments().clone();
+            r
+        } else {
+            nonces
+        };
         let signing_package = frost::SigningPackage::new(comms, &message);
         let psig = frost::round2::sign(&signing_package, &nonces, key_package).unwrap();
         let time_taken = start.elapsed();
@@ -302,7 +320,7 @@ async fn party(key_package: frost::keys::KeyPackage) {
         if command == b"sign" {
             let delay = read_packet(&mut socket).await;
             let delay = serde_json::from_slice(&delay).unwrap();
-            signing_pipeline(&mut socket, &key_package, delay).await;
+            signing_pipeline(&mut socket, &key_package, deviate, delay).await;
         } else if command == b"stop" {
             break;
         } else {

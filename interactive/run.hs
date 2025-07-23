@@ -17,11 +17,14 @@ benchmark = "./target/release/frost-online-benchmark"
 main = do
     args <- getArgs
     let (subcommand, csvType) = case args of
-            [cmd@"coord-delay"] -> (cmd, Left "coordinator-measurements")
+            (cmd@"coord-delay"):_ -> (cmd, Left "coordinator-measurements")
             [cmd@"party-delay"] -> (cmd, Left "party-measurements")
             [cmd@"transfer"] -> (cmd, Right ("network-size.csv", "t,avg_bytes_sent,bytes_sent_stddev,avg_bytes_received,bytes_received_stddev\n"))
             [cmd@"memory"] -> (cmd, Right ("max-memory.csv", "t,avg_bytes_allocated,bytes_allocated_stddev\n"))
             _ -> error "Subcommands: coord-delay party-delay transfer memory"
+    let deviate = case args of
+            [_, "--deviate"] -> True
+            _ -> False
     case csvType of
         Left dirname -> createDirectoryIfMissing True dirname
         Right (filename, header) -> writeFile filename header
@@ -41,8 +44,11 @@ main = do
         withAsync runCoordinator $ \c -> do
             -- wait some time for server to start
             threadDelay 2000
-            forConcurrently keys $ \key ->
-                exe benchmark "party" key |!> prefixLines (pack key <> "| ")
+            forConcurrently (zip keys (deviate : repeat False)) $ \(key, partyDeviates) ->
+                let execution = if partyDeviates
+                    then exe benchmark "party" key "--deviate"
+                    else exe benchmark "party" key
+                in execution |!> prefixLines (pack key <> "| ")
             wait c
 
 padTo n s = replicate (n - length s) '0' <> s
