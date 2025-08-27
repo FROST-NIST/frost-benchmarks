@@ -284,6 +284,8 @@ async fn party(key_package: frost::keys::KeyPackage, deviate: bool) {
             // generate a share unrelated to commitment for deviation
             let r =
                 frost_ed25519::round1::SigningNonces::new(key_package.signing_share(), &mut rng);
+            // put its commitment into our signing package to prevent a library
+            // error when signing
             *comms.get_mut(key_package.identifier()).unwrap() = r.commitments().clone();
             r
         } else {
