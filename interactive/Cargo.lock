@@ -247,6 +247,7 @@ dependencies = [
 name = "frost-online-benchmark"
 version = "0.1.0"
 dependencies = [
+ "frost-core",
  "frost-ed25519",
  "futures",
  "rand",

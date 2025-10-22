@@ -108,14 +108,18 @@ async fn coordinator(t: u16, measurement: String) {
         let public_key_package = std::fs::read("temp-keys/public.json").unwrap();
         let public_key_package: frost::keys::PublicKeyPackage =
             serde_json::from_slice(&public_key_package).unwrap();
-        let mb_signature =
-            frost::aggregate(&signing_package, &partial_sigs, &public_key_package);
+        let mb_signature = frost_core::aggregate_custom(
+            &signing_package,
+            &partial_sigs,
+            &public_key_package,
+            frost_core::CheaterDetection::AllCheaters,
+        );
         match mb_signature {
             Ok(signature) => public_key_package
                 .verifying_key()
                 .verify(message, &signature)
                 .unwrap(),
-            Err(frost::Error::InvalidSignatureShare {..}) => (), // Invalid signature because of deviation
+            Err(frost::Error::InvalidSignatureShare { .. }) => (), // Invalid signature because of deviation
             Err(e) => panic!("can't reconstruct signature: {e}"),
         }
         // signature done
@@ -180,17 +184,28 @@ async fn coordinator(t: u16, measurement: String) {
             all_measurements.update(stat);
         }
         if measurement == "party-delay" {
-            let party_times = all_measurements.party_times.into_iter().map(|m| m.as_millis() as usize).collect();
+            let party_times = all_measurements
+                .party_times
+                .into_iter()
+                .map(|m| m.as_millis() as usize)
+                .collect();
             let (avg, stddev) = compute_stats(party_times);
             println!("{},{},{}", delay, avg, stddev);
         } else if measurement == "coord-delay" {
-            let coord_times = all_measurements.coordinator_time.into_iter().map(|m| m.as_millis() as usize).collect();
+            let coord_times = all_measurements
+                .coordinator_time
+                .into_iter()
+                .map(|m| m.as_millis() as usize)
+                .collect();
             let (avg, stddev) = compute_stats(coord_times);
             println!("{},{},{}", delay, avg, stddev);
         } else if measurement == "transfer" {
             let (recvd_avg, recvd_stddev) = compute_stats(all_measurements.sizes_recvd);
             let (sent_avg, sent_stddev) = compute_stats(all_measurements.sizes_sent);
-            println!("{},{},{},{},{}", t, recvd_avg, recvd_stddev, sent_avg, sent_stddev);
+            println!(
+                "{},{},{},{},{}",
+                t, recvd_avg, recvd_stddev, sent_avg, sent_stddev
+            );
         } else if measurement == "memory" {
             let (avg, stddev) = compute_stats(all_measurements.party_memories);
             println!("{},{},{}", t, avg, stddev);
@@ -223,7 +238,11 @@ fn compute_stats(measurements: Vec<usize>) -> (usize, f64) {
     let len = measurements.len();
     let avg = measurements.iter().sum::<usize>() / len;
     let square = |x| x * x;
-    let variance = measurements.into_iter().map(|m| square(m - avg)).sum::<usize>() / len;
+    let variance = measurements
+        .into_iter()
+        .map(|m| square(m - avg))
+        .sum::<usize>()
+        / len;
     let stddev = (variance as f64).sqrt();
     (avg, stddev)
 }
