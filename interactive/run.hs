@@ -16,15 +16,16 @@ benchmark = "./target/release/frost-online-benchmark"
 
 main = do
     args <- getArgs
+    let deviate = case args of
+            [_, "--deviate"] -> True
+            _ -> False
     let (subcommand, csvType) = case args of
-            (cmd@"coord-delay"):_ -> (cmd, Left "coordinator-measurements")
+            (cmd@"coord-delay"):_ | deviate   -> (cmd, Left "coordinator-measurements-deviate")
+                                  | otherwise -> (cmd, Left "coordinator-measurements")
             [cmd@"party-delay"] -> (cmd, Left "party-measurements")
             [cmd@"transfer"] -> (cmd, Right ("network-size.csv", "t,avg_bytes_sent,bytes_sent_stddev,avg_bytes_received,bytes_received_stddev\n"))
             [cmd@"memory"] -> (cmd, Right ("max-memory.csv", "t,avg_bytes_allocated,bytes_allocated_stddev\n"))
             _ -> error "Subcommands: coord-delay party-delay transfer memory"
-    let deviate = case args of
-            [_, "--deviate"] -> True
-            _ -> False
     case csvType of
         Left dirname -> createDirectoryIfMissing True dirname
         Right (filename, header) -> writeFile filename header
