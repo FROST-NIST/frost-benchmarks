@@ -97,7 +97,7 @@ impl<C: nist_frost::Ciphersuite> super::Frost for ZcashFrost<C> {
             .zip(sig_shares.iter().copied())
             .collect();
 
-        let sig_share = nist_frost::aggregate(&signing_package, &sig_shares, public_key_info)?;
+        let sig_share = nist_frost::aggregate_custom(&signing_package, &sig_shares, public_key_info, nist_frost::CheaterDetection::AllCheaters)?;
         Ok(sig_share)
     }
 

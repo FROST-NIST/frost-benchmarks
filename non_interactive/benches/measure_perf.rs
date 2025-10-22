@@ -117,11 +117,13 @@ fn aggregate(c: &mut criterion::Criterion) {
 
     for &(t, n) in &params {
         let mut g = c.benchmark_group(format!("aggregate/ed448/t{t}n{n}"));
-        aggregate_inner::<frost::nist::Ed448>(&mut g, &mut rng, "nist", t, n, &msg);
+        aggregate_inner::<frost::nist::Ed448>(&mut g, &mut rng, "nist", t, n, &msg, false);
+        aggregate_inner::<frost::nist::Ed448>(&mut g, &mut rng, "nist-deviant", t, n, &msg, true);
     }
     for &(t, n) in &params {
         let mut g = c.benchmark_group(format!("aggregate/ed25519/t{t}n{n}"));
-        aggregate_inner::<frost::nist::Ed25519>(&mut g, &mut rng, "nist", t, n, &msg);
+        aggregate_inner::<frost::nist::Ed25519>(&mut g, &mut rng, "nist", t, n, &msg, false);
+        aggregate_inner::<frost::nist::Ed25519>(&mut g, &mut rng, "nist-deviant", t, n, &msg, true);
     }
 }
 
@@ -132,6 +134,7 @@ fn aggregate_inner<F: Frost>(
     t: u16,
     n: u16,
     msg: &[u8],
+    deviate: bool,
 ) {
     let (public_key_info, key_shares) = F::generate_shares(rng, t, n).unwrap();
     g.bench_function(protocol_name, |b| {
@@ -144,13 +147,13 @@ fn aggregate_inner<F: Frost>(
                     .collect::<Vec<_>>();
 
                 // Round 1 - Commit
-                let (nonces, commitments): (Vec<_>, Vec<_>) = signers_indexes
+                let (nonces, mut commitments): (Vec<_>, Vec<_>) = signers_indexes
                     .iter()
                     .map(|i| F::commit(rng, &key_shares[i]).unwrap())
                     .unzip();
 
                 // Round 2 - Sign
-                let sig_shares = signers_indexes
+                let mut sig_shares = signers_indexes
                     .iter()
                     .zip(nonces)
                     .map(|(i, my_nonce)| {
@@ -164,6 +167,19 @@ fn aggregate_inner<F: Frost>(
                         .unwrap()
                     })
                     .collect::<Vec<_>>();
+
+                if deviate {
+                    let i = signers_indexes.index(0);
+                    let (my_nonce, comm) = F::commit(rng, &key_shares[i]).unwrap();
+                    commitments[0] = comm;
+                    sig_shares[0] = F::sign(
+                        &key_shares[i],
+                        &signers_identities,
+                        &commitments,
+                        my_nonce,
+                        msg,
+                    ).unwrap();
+                }
 
                 (signers_identities, commitments, sig_shares)
             },
