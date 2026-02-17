@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, iter};
+use std::collections::BTreeMap;
 
 use anyhow::{bail, Context, Result};
 use plotters::prelude::*;
@@ -217,6 +217,7 @@ struct BenchmarkId {
     operation: Operation,
     curve: String,
     t: u32,
+    #[allow(unused)]
     n: u32,
     backend: String,
 }
@@ -277,10 +278,9 @@ fn draw_plot(mut results: Vec<(String, Vec<BenchmarkComplete<BenchmarkId>>)>) ->
         .all(|res| res.id.operation == operation));
 
     let backend = &results[0].1[0].id.backend;
-    assert!(results
-        .iter()
-        .flat_map(|r| &r.1)
-        .all(|res| res.id.backend == *backend));
+    for r in results.iter().flat_map(|r| &r.1) {
+        assert_eq!(r.id.backend, *backend);
+    }
 
     let min_t = results
         .iter()
@@ -416,73 +416,37 @@ fn main() -> Result<()> {
 
     for max_t in [Some(10), Some(100), None] {
         for operation in [Operation::Sign, Operation::Aggregate] {
-            eprintln!("Draw a plot for {operation:?}");
-            let results_subset = sign_and_aggregate_results
-                .iter()
-                .map(|(hardware, results)| {
-                    let results = results
-                        .iter()
-                        .filter(|res| res.id.operation == operation)
-                        .filter(|res| {
-                            if let Some(max_t) = max_t {
-                                res.id.t <= max_t
-                            } else {
-                                true
-                            }
-                        })
-                        .cloned()
-                        .collect::<Vec<_>>();
-                    (hardware.to_owned(), results)
-                })
-                .collect::<Vec<_>>();
-            if results_subset.is_empty() {
-                eprintln!("- it's empty — skip it");
-                continue;
+            for backend in ["nist", "nist-deviant"] {
+                eprintln!("Draw a plot for {operation:?}");
+                let results_subset = sign_and_aggregate_results
+                    .iter()
+                    .map(|(hardware, results)| {
+                        let results = results
+                            .iter()
+                            .filter(|res| res.id.operation == operation)
+                            .filter(|res| {
+                                if let Some(max_t) = max_t {
+                                    res.id.t <= max_t
+                                } else {
+                                    true
+                                }
+                            })
+                            .filter(|res| res.id.backend == backend)
+                            .cloned()
+                            .collect::<Vec<_>>();
+                        (hardware.to_owned(), results)
+                    })
+                    .collect::<Vec<_>>();
+                if results_subset
+                    .iter()
+                    .all(|(_hardware, results)| results.is_empty())
+                {
+                    eprintln!("- it's empty — skip it");
+                    continue;
+                }
+                draw_plot(results_subset)?;
             }
-            draw_plot(results_subset)?;
         }
-    }
-
-    // Build tables
-    for operation in [Operation::Sign, Operation::Aggregate] {
-        let get_time = |hardware: &str, curve: &str, t: u32| {
-            let mean = &sign_and_aggregate_results
-                .iter()
-                .find(|(h, _)| hardware == h)
-                .unwrap()
-                .1
-                .iter()
-                .find(|res| res.id.operation == operation && res.id.curve == curve && res.id.t == t)
-                .expect(&format!("{hardware}, {curve}, {t}"))
-                .mean;
-            let (time, unit) = prettify_unit(mean.estimate);
-            let error_ns = (mean.upper_bound - mean.lower_bound) / 2.;
-            let (error, error_unit) = prettify_unit(error_ns);
-            format!("{time:.1}{unit} ± {error:.1}{error_unit}")
-        };
-
-        eprintln!();
-        eprintln!("op = {operation}");
-        eprintln!("<table>");
-        eprintln!(
-            "  <thead><tr><th>t</th><th>hardware</th><th>ed25519</th><th>ed448</th></tr></thead>"
-        );
-        eprintln!("  <tbody>");
-
-        for t in [2, 10, 100, 1024] {
-            eprintln!(
-                "    <tr><td rowspan=2>{t}</td><td>c5.xlarge</td><td>{ed25519}</td><td>{ed448}</td></tr>",
-                ed25519 = get_time("c5.xlarge", "ed25519", t),
-                ed448 = get_time("c5.xlarge", "ed448", t)
-            );
-            eprintln!(
-                "    <tr><td>Mac M1</td><td>{ed25519}</td><td>{ed448}</td></tr>",
-                ed25519 = get_time("Mac M1", "ed25519", t),
-                ed448 = get_time("Mac M1", "ed448", t)
-            );
-        }
-        eprintln!("  </tbody>");
-        eprintln!("</table>");
     }
 
     Ok(())
