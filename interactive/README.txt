@@ -84,9 +84,13 @@ Drawing the graphs
 
 The graphs are drawn from csv files or directories of csv files produced by
 `run.hs` script. To run, as above, you can use nix or runhaskell with `Chart`
-and `Cahrt-cairo` dependencies:
+and `Chart-cairo` dependencies:
 
     runhaskell ./draw.hs [target]
 
 Target can be a directory like `party-measurements` or a file like
-`network-size.csv`. It will produce the chart in `target.png`.
+`network-size.csv`. It will produce the chart in `target.svg`. Since tectonic
+cannot embed svgs, these need to be converted to a suitable format with
+ImageMagick:
+
+    magick -density 100 target.svg target.pdf
