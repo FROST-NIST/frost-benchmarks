@@ -58,16 +58,19 @@ async fn coordinator(t: u16, measurement: String) {
     async fn signing_pipeline(
         parties: &mut [TcpStream],
         idens: &[frost::Identifier],
-        coordinator_delay: Duration,
-        party_delay: Duration,
+        delay: Duration,
     ) -> AllStats {
         let start = std::time::Instant::now();
 
         // start the signing once
         join_all(parties.iter_mut().map(|sock| async {
+            // write the first one without delay, as if the two packets make up
+            // one command to start signing (it could be made into a command
+            // with an argument instead of two packets, but that requires some
+            // parsing)
             write_packet(sock, b"sign").await;
-            let party_delay = serde_json::to_vec(&party_delay).unwrap();
-            write_packet(sock, &party_delay).await;
+            let party_delay = serde_json::to_vec(&delay).unwrap();
+            write_packet_with_delay(sock, &party_delay, delay).await;
         }))
         .await;
 
@@ -89,7 +92,7 @@ async fn coordinator(t: u16, measurement: String) {
         join_all(
             parties
                 .iter_mut()
-                .map(|sock| write_packet_with_delay(sock, &comms_bytes, coordinator_delay)),
+                .map(|sock| write_packet_with_delay(sock, &comms_bytes, delay)),
         )
         .await;
 
@@ -167,20 +170,10 @@ async fn coordinator(t: u16, measurement: String) {
 
     for delay in network_delays {
         let network_delay = Duration::from_millis(*delay);
-        let coordinator_delay = if measurement == "coord-delay" {
-            network_delay
-        } else {
-            Duration::ZERO
-        };
-        let party_delay = if measurement == "party-delay" {
-            network_delay
-        } else {
-            Duration::ZERO
-        };
         // stupid async, can't map with a captured mutable reference
         let mut all_measurements = AllStats::default();
         for _ in 0..5 {
-            let stat = signing_pipeline(&mut parties, &idens, coordinator_delay, party_delay).await;
+            let stat = signing_pipeline(&mut parties, &idens, network_delay).await;
             all_measurements.update(stat);
         }
         if measurement == "party-delay" {
@@ -316,7 +309,7 @@ async fn party(key_package: frost::keys::KeyPackage, deviate: bool) {
         // Protocol done, the output is a partial signature on each node
 
         let psig = serde_json::to_vec(&psig).unwrap();
-        write_packet(sock, &psig).await;
+        write_packet_with_delay(sock, &psig, delay).await;
         size_sent += psig.len();
 
         drop(psig);
@@ -333,6 +326,7 @@ async fn party(key_package: frost::keys::KeyPackage, deviate: bool) {
             total_sent: size_sent,
         };
         let stats = serde_json::to_vec(&stats).unwrap();
+        // write without delay since the stats are not part of the protocol
         write_packet(sock, &stats).await;
     }
 
