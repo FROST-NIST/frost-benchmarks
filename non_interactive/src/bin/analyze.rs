@@ -45,45 +45,15 @@ fn parse_completed_benchmarks<'a>(
         .context("parse raw json")
 }
 
-fn draw_commit_plot(benchmarks_results: &[(String, Vec<BenchmarkComplete>)]) -> Result<()> {
+fn draw_commit_plot(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
     eprintln!("Draw commits plot");
     const OUT: &str = "results/commit.svg";
-
-    let mut benchmarks_results = benchmarks_results
-        .iter()
-        .map(|(hardware, results)| {
-            let results = results
-                .iter()
-                .filter(|result| result.id.starts_with("commit/"))
-                .cloned()
-                .collect::<Vec<_>>();
-            (hardware.clone(), results)
-        })
-        .collect::<Vec<_>>();
     if benchmarks_results.is_empty() {
         eprintln!("- no data, skipping");
         return Ok(());
     }
-
-    let (half_max_error, half_max_error_unit) = calculate_half_max_error(&benchmarks_results)?;
-
-    prettify_units(&mut benchmarks_results)?;
-
-    // Prettify IDs
-    for (hardware, results) in &mut benchmarks_results {
-        for result in results {
-            let parts = result.id.split('/').collect::<Vec<_>>();
-            assert_eq!(parts[0], "commit");
-
-            let new_id = parts[1].to_owned() + ", " + hardware;
-            result.id = new_id;
-        }
-    }
-    let mut benchmarks_results = benchmarks_results
-        .into_iter()
-        .flat_map(|(_, r)| r)
-        .collect::<Vec<_>>();
-    benchmarks_results.sort_unstable_by_key(|res| TotalF64(res.mean.estimate));
+    let (half_max_error, half_max_error_unit) =
+        calculate_half_max_error(benchmarks_results.iter())?;
 
     let ids = benchmarks_results
         .iter()
@@ -141,6 +111,39 @@ fn draw_commit_plot(benchmarks_results: &[(String, Vec<BenchmarkComplete>)]) -> 
     root.present().context("unable write results to file")
 }
 
+fn make_commit_tex(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
+    eprintln!("Make commit tex");
+    const OUT: &str = "results/commit.tex";
+
+    if benchmarks_results.len() != 2 {
+        eprintln!(
+            "- nexpected amount of benchmark data: {} != 2; skipping",
+            benchmarks_results.len(),
+        );
+        return Ok(());
+    }
+
+    // now results.id is curve name, and results.mean.estimate is the value
+    let mut f = std::fs::File::create(OUT)?;
+    use std::io::Write;
+    writeln!(
+        &mut f,
+        "\\textbf{{{:.1}{}}} for {},",
+        benchmarks_results[0].mean.estimate,
+        benchmarks_results[0].mean.unit,
+        benchmarks_results[0].id,
+    )?;
+    writeln!(
+        &mut f,
+        "and \\textbf{{{:.1}{}}} for {} curve.",
+        benchmarks_results[1].mean.estimate,
+        benchmarks_results[1].mean.unit,
+        benchmarks_results[1].id,
+    )?;
+
+    Ok(())
+}
+
 fn prettify_units<Id>(results: &mut [(String, Vec<BenchmarkComplete<Id>>)]) -> Result<()> {
     // We expect every result to be in `ns`
     if results
@@ -190,20 +193,14 @@ fn prettify_unit(time_in_ns: f64) -> (f64, &'static str) {
     (time, unit)
 }
 
-fn calculate_half_max_error<Id>(
-    results: &[(String, Vec<BenchmarkComplete<Id>>)],
+fn calculate_half_max_error<'a, Id: 'a>(
+    results: impl Iterator<Item = &'a BenchmarkComplete<Id>> + Clone,
 ) -> Result<(f64, &'static str)> {
-    if results
-        .iter()
-        .flat_map(|(_, r)| r)
-        .any(|res| res.mean.unit != "ns")
-    {
+    if results.clone().any(|res| res.mean.unit != "ns") {
         anyhow::bail!("mean is not in ns");
     }
 
     let max_error = results
-        .iter()
-        .flat_map(|(_, r)| r)
         .map(|res| (res.mean.upper_bound - res.mean.lower_bound).abs())
         .max_by(|a, b| a.total_cmp(b))
         .unwrap();
@@ -267,7 +264,8 @@ impl std::fmt::Display for Operation {
 }
 
 fn draw_plot(mut results: Vec<(String, Vec<BenchmarkComplete<BenchmarkId>>)>) -> Result<()> {
-    let (half_max_error, half_max_error_unit) = calculate_half_max_error(&results)?;
+    let (half_max_error, half_max_error_unit) =
+        calculate_half_max_error(results.iter().flat_map(|x| &x.1))?;
 
     prettify_units(&mut results)?;
 
@@ -374,6 +372,12 @@ fn draw_plot(mut results: Vec<(String, Vec<BenchmarkComplete<BenchmarkId>>)>) ->
     Ok(())
 }
 
+fn make_table(mut results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
+    prettify_units(&mut results)?;
+
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
 
@@ -394,9 +398,37 @@ fn main() -> Result<()> {
     }
 
     // Round 1 - Commit
-    draw_commit_plot(&parsed_results).context("build commit plot")?;
+
+    let mut commit_results = parsed_results
+        .iter()
+        .map(|(hardware, results)| {
+            let results = results
+                .iter()
+                .filter(|result| result.id.starts_with("commit/"))
+                .cloned()
+                .collect::<Vec<_>>();
+            (hardware.clone(), results)
+        })
+        .collect::<Vec<_>>();
+    prettify_units(&mut commit_results)?;
+    // Prettify IDs
+    let mut commit_results = commit_results
+        .into_iter()
+        .flat_map(|(_, r)| r)
+        .collect::<Vec<_>>();
+    for result in &mut commit_results {
+        let parts = result.id.split('/').collect::<Vec<_>>();
+        assert_eq!(parts[0], "commit");
+        result.id = parts[1].to_owned();
+    }
+    commit_results.sort_unstable_by_key(|res| TotalF64(res.mean.estimate));
+
+    // Hm, why is hardware ignored in plot too?
+    draw_commit_plot(&commit_results).context("build commit plot")?;
+    make_commit_tex(&commit_results).context("make commit table")?;
 
     // Round 2 and 3 - Sign and Aggregate
+
     let sign_and_aggregate_results = parsed_results
         .into_iter()
         .map(|(hardware, results)| {
@@ -447,6 +479,24 @@ fn main() -> Result<()> {
                 draw_plot(results_subset)?;
             }
         }
+    }
+    for operation in [Operation::Sign, Operation::Aggregate] {
+        eprintln!("Make a table for {operation:?}");
+        let results_subset = sign_and_aggregate_results
+            .iter()
+            .flat_map(|(_, results)| {
+                results
+                    .iter()
+                    .filter(|res| res.id.operation == operation)
+                    .cloned()
+            })
+            .collect::<Vec<_>>();
+        if results_subset.is_empty()
+        {
+            eprintln!("- it's empty — skip it");
+            continue;
+        }
+        make_table(results_subset)?;
     }
 
     Ok(())
