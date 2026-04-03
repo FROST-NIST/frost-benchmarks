@@ -179,25 +179,26 @@ fn prettify_units<Id>(results: &mut [(String, Vec<BenchmarkComplete<Id>>)]) -> R
     Ok(())
 }
 
-fn prettify_unit(time_in_ns: f64) -> (f64, &'static str) {
-    let mut time = time_in_ns;
-    let mut unit = "ns";
-    for next_unit in ["μs", "ms"] {
+fn prettify_unit(mut time: f64, unit: String) -> (f64, String) {
+    let remaining_units = ["ns", "μs", "ms"].into_iter().skip_while(|u| *u != unit).skip(1);
+    let mut cur_unit = unit.as_str();
+    for next_unit in remaining_units {
         if time >= 1000. {
             time /= 1000.;
-            unit = next_unit;
+            cur_unit = next_unit;
         } else {
             break;
         }
     }
-    (time, unit)
+    (time, cur_unit.to_owned())
 }
 
 fn calculate_half_max_error<'a, Id: 'a>(
     results: impl Iterator<Item = &'a BenchmarkComplete<Id>> + Clone,
-) -> Result<(f64, &'static str)> {
-    if results.clone().any(|res| res.mean.unit != "ns") {
-        anyhow::bail!("mean is not in ns");
+) -> Result<(f64, String)> {
+    let unit = results.clone().next().context("empty results")?.mean.unit.clone();
+    if results.clone().any(|res| res.mean.unit != unit) {
+        anyhow::bail!("units differ between results");
     }
 
     let max_error = results
@@ -205,7 +206,7 @@ fn calculate_half_max_error<'a, Id: 'a>(
         .max_by(|a, b| a.total_cmp(b))
         .unwrap();
     let half_max_error = max_error / 2.;
-    Ok(prettify_unit(half_max_error))
+    Ok(prettify_unit(half_max_error, unit))
 }
 
 /// Either sign or aggregate id
@@ -372,8 +373,126 @@ fn draw_plot(mut results: Vec<(String, Vec<BenchmarkComplete<BenchmarkId>>)>) ->
     Ok(())
 }
 
-fn make_table(mut results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
-    prettify_units(&mut results)?;
+fn make_table(results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
+    // change results shape to prettify them
+    let mut results = vec![(String::new(), results)];
+    let results = results.pop().unwrap().1;
+
+    let operation = results[0].id.operation;
+    results.iter().for_each(|res| assert_eq!(res.id.operation, operation));
+
+    let allowed_ts = [2, 10, 100, 1024];
+    // ordered map for consistent sorting of keys
+    let mut columns = std::collections::BTreeMap::<_, Vec<_>>::new();
+
+    for r in results.into_iter() {
+        // preliminarily eliminate ts that we don't use in the table
+        if allowed_ts.contains(&r.id.t) {
+            let key = match (r.id.curve.as_str(), r.id.backend.as_str()) {
+                ("ed448", "nist") => "ed448",
+                ("ed448", "nist-deviant") => "ed448 (deviant)",
+                ("ed25519", "nist") => "ed25519",
+                ("ed25519", "nist-deviant") => "ed25519 (deviant)",
+                x => anyhow::bail!("unexpected curve-backend: {x:?}"),
+            };
+            columns.entry(key).or_default().push(r);
+        }
+    }
+    columns.values().for_each(|c| c.iter().zip(columns["ed448"].iter()).for_each(|(r1, r2)| {
+        assert_eq!(r1.id.t, r2.id.t)
+    }));
+
+    // values for the bullet points
+    let ed448_t2 = columns["ed448"]
+        .iter()
+        .find(|x| x.id.t == 2)
+        .context("ed448 t=2 not found")?
+        .clone();
+    let ed448_t2 = prettify_unit(ed448_t2.mean.estimate, ed448_t2.mean.unit);
+    let ed448_t100 = columns["ed448"]
+        .iter()
+        .find(|x| x.id.t == 100)
+        .context("ed448 t=100 not found")?
+        .clone();
+    let ed448_t100 = prettify_unit(ed448_t100.mean.estimate, ed448_t100.mean.unit);
+    let ed25519_t2 = columns["ed25519"]
+        .iter()
+        .find(|x| x.id.t == 2)
+        .context("ed25519 t=2 not found")?
+        .clone();
+    let ed25519_t2 = prettify_unit(ed25519_t2.mean.estimate, ed25519_t2.mean.unit);
+    let ed25519_t100 = columns["ed25519"]
+        .iter()
+        .find(|x| x.id.t == 100)
+        .context("ed25519 t=100 not found")?
+        .clone();
+    let ed25519_t100 = prettify_unit(ed25519_t100.mean.estimate, ed25519_t100.mean.unit);
+    // table values - iterator of iterators, transposed `columns`
+    let len = columns["ed448"].len();
+    let table = (0..len).map(|i| {
+        assert_eq!(columns["ed448"][i].id.t, allowed_ts[i]);
+        columns.values().map(move |col| col[i].clone())
+    });
+
+    // Assemble the latex
+
+    let out_path = format!("results/{operation}.tex");
+    let mut f = std::fs::File::create(out_path)?;
+    use std::io::Write;
+    writeln!(&mut f, "\\begin{{itemize}}")?;
+    writeln!(&mut f, "\\item")?;
+    writeln!(&mut f, "  For ed448 curve,")?;
+    writeln!(
+        &mut f,
+        "  from \\textbf{{{:.1}{}}} for $t=2$",
+        ed448_t2.0, ed448_t2.1
+    )?;
+    writeln!(
+        &mut f,
+        "  to \\textbf{{{:.1}{}}} for $t=100$",
+        ed448_t100.0, ed448_t100.1
+    )?;
+    writeln!(&mut f, "\\item")?;
+    writeln!(&mut f, "  For ed25519 curve,")?;
+    writeln!(
+        &mut f,
+        "  from \\textbf{{{:.1}{}}} for $t=2$",
+        ed25519_t2.0, ed25519_t2.1
+    )?;
+    writeln!(
+        &mut f,
+        "  to \\textbf{{{:.1}{}}} for $t=100$",
+        ed25519_t100.0, ed25519_t100.1
+    )?;
+    writeln!(&mut f, "\\end{{itemize}}")?;
+
+    writeln!(&mut f, "")?;
+    let header_ls = String::from_utf8(vec![b'l'; 1 + columns.len()])?;
+    writeln!(&mut f, "\\begin{{longtable}}[]{{@{{}}{}@{{}}}}", header_ls)?;
+    writeln!(&mut f, "\\toprule\\noalign{{}}")?;
+    // the header, column names
+    write!(&mut f, "t")?;
+    for curve in columns.keys() {
+        write!(&mut f, " & {}", curve)?;
+    }
+    writeln!(&mut f, " \\\\")?;
+    // column names done
+    writeln!(&mut f, "\\midrule\\noalign{{}}")?;
+    writeln!(&mut f, "\\endhead")?;
+    writeln!(&mut f, "\\bottomrule\\noalign{{}}")?;
+    writeln!(&mut f, "\\endlastfoot")?;
+    // table body
+    for (row, t) in table.zip(allowed_ts.into_iter()) {
+        write!(&mut f, "{}", t)?;
+        for cell in row {
+            let mean = prettify_unit(cell.mean.estimate, cell.mean.unit.clone());
+            let deviation = (cell.mean.upper_bound - cell.mean.lower_bound) / 2.0;
+            let deviation = prettify_unit(deviation, cell.mean.unit);
+            write!(&mut f, " & {:.1}{} ± {:.1}{}", mean.0, mean.1, deviation.0, deviation.1)?;
+        }
+        writeln!(&mut f, " \\\\")?;
+    }
+    writeln!(&mut f, "\\end{{longtable}}")?;
 
     Ok(())
 }
@@ -491,8 +610,7 @@ fn main() -> Result<()> {
                     .cloned()
             })
             .collect::<Vec<_>>();
-        if results_subset.is_empty()
-        {
+        if results_subset.is_empty() {
             eprintln!("- it's empty — skip it");
             continue;
         }

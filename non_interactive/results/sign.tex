@@ -1,0 +1,23 @@
+\begin{itemize}
+\item
+  For ed448 curve,
+  from \textbf{816.2μs} for $t=2$
+  to \textbf{12.4ms} for $t=100$
+\item
+  For ed25519 curve,
+  from \textbf{127.9μs} for $t=2$
+  to \textbf{2.4ms} for $t=100$
+\end{itemize}
+
+\begin{longtable}[]{@{}lll@{}}
+\toprule\noalign{}
+t & ed25519 & ed448 \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+2 & 127.9μs ± 1.2μs & 816.2μs ± 247.1ns \\
+10 & 320.6μs ± 3.0μs & 1.8ms ± 1.9μs \\
+100 & 2.4ms ± 1.1μs & 12.4ms ± 4.1μs \\
+1024 & 23.6ms ± 24.0μs & 126.3ms ± 110.2μs \\
+\end{longtable}
