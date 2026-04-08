@@ -34,12 +34,10 @@ fn round1_commit(c: &mut criterion::Criterion) {
 }
 
 fn params() -> Vec<(u16, u16)> {
-    iter::once(2)
-        .chain((5..=120).step_by(5))
-        .chain(iter::once(128))
-        .chain((150..=1000).step_by(50))
-        .chain(iter::once(1024))
-        .map(|t| (t, 1024))
+    (2..3)
+        .chain((5..100).step_by(5))
+        .chain((100..=1000).step_by(100))
+        .map(|t| (t, 1000))
         .collect()
 }
 

@@ -33,17 +33,17 @@ main = do
     case csvType of
         Left dirname -> createDirectoryIfMissing True dirname
         Right (filename, header) -> writeFile filename header
-    forM_ ([3, 5 .. 101] <> [200, 300 .. 1000]) $ \n -> do
+    forM_ ([2, 3] <> [5, 10 .. 95] <> [100, 200 .. 1000]) $ \t -> do
         -- generate keys
-        let t = n `div` 2 + 1
+        let n = 1000
         putStrLn $ "Running for n=" <> show n <> ", t=" <> show t
         removeDirectoryRecursive "temp-keys"
         createDirectoryIfMissing True "temp-keys"
         exe benchmark "keygen" (show n) (show t)
-        keys <- listDirectory "temp-keys" >>= pure . take t . map ("temp-keys/" <>) . filter (/= "public.json")
+        keys <- pure . take t . map ("temp-keys/" <>) . filter (/= "public.json") =<< listDirectory "temp-keys"
         -- run protocol
         let output = case csvType of
-                Left dirname -> Truncate . pack $ dirname <> "/n=" <> padTo 4 (show n) <> "t=" <> show t <> ".csv"
+                Left dirname -> Truncate . pack $ dirname <> "/t=" <> padTo 4 (show t) <> ".csv"
                 Right (filename, _) -> Append . pack $ filename
         let runCoordinator = exe benchmark "coordinator" subcommand (show t) &> output >> pure ()
         withAsync runCoordinator $ \c -> do
