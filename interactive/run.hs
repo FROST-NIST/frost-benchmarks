@@ -1,5 +1,9 @@
 #!/usr/bin/env nix-shell
 #! nix-shell -p "haskellPackages.ghcWithPackages (p: [p.shh p.async])" -i runghc
+{- cabal:
+    build-depends:
+        base, bytestring, directory, shh, async
+-}
 
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE ExtendedDefaultRules #-}

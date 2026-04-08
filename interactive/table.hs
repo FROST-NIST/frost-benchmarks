@@ -1,5 +1,10 @@
 #!/usr/bin/env nix-shell
 #! nix-shell -p ghc -i runghc
+{- cabal:
+    build-depends:
+        base
+-}
+
 {-# LANGUAGE LambdaCase #-}
 
 import Control.Monad (forM_, when)
@@ -11,6 +16,7 @@ main = getArgs >>= \case
     ["time"] -> renderTime
     ["memory"] -> renderMemory
     ["transfer"] -> renderTransfer
+    _ -> ePutStrLn "Available subcommands: time memory transfer"
 
 renderMemory = do
     ePutStrLn "Reading ./max-memory.csv"

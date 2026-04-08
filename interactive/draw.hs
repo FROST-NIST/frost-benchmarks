@@ -1,5 +1,9 @@
 #!/usr/bin/env nix-shell
 #! nix-shell -p "haskellPackages.ghcWithPackages (p: with p; [Chart Chart-cairo])" -i runghc
+{- cabal:
+    build-depends:
+        base, directory, filepath, Chart, Chart-cairo
+-}
 
 import Control.Monad (forM_, when)
 import Data.List (isPrefixOf, sort)
