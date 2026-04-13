@@ -381,7 +381,7 @@ fn make_table(results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
     let operation = results[0].id.operation;
     results.iter().for_each(|res| assert_eq!(res.id.operation, operation));
 
-    let allowed_ts = [2, 10, 100, 1024];
+    let allowed_ts = [2, 10, 100, 1000];
     // ordered map for consistent sorting of keys
     let mut columns = std::collections::BTreeMap::<_, Vec<_>>::new();
 

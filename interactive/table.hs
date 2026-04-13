@@ -22,8 +22,7 @@ renderMemory = do
     ePutStrLn "Reading ./max-memory.csv"
     (_header:measurements) <- readCsv "max-memory.csv"
 
-    -- TODO: unify with non-interactive ["2", "10", "100", "1024"]
-    let valuesStr = findVals ["2", "5", "10", "15", "50", "101", "501"] measurements
+    let valuesStr = findVals ["2", "10", "100", "1000"] measurements
     -- We skip stddev as it's always zero
     let values =
             [ (t, read alloc :: Double)
@@ -51,8 +50,7 @@ renderTransfer = do
     ePutStrLn "Reading ./network-size.csv"
     (_header:measurements) <- readCsv "network-size.csv"
 
-    -- TODO: unify with non-interactive ["2", "10", "100", "1024"]
-    let valuesStr = findVals ["2", "5", "10", "50", "501"] measurements
+    let valuesStr = findVals ["2", "10", "100", "1000"] measurements
     -- We skip stddev as it's always zero
     let values =
             [ (t, read sent :: Double, read recvd :: Double)
@@ -96,7 +94,7 @@ renderTime = do
     putStrLn "  \\bottomrule\\noalign{}"
     putStrLn "  \\endlastfoot"
 
-    let ts = [(2, "n=0003t=2"), (5, "n=0009t=5"), (10, "n=0019t=10"), (50, "n=0099t=50"), (501, "n=1000t=501")]
+    let ts = [(2, "t=0002"), (10, "t=0010"), (100, "t=0100"), (1000, "t=1000")]
     let lastT = fst . last $ ts
     forM_ ts $ \(t, name) -> do
         party <- readMeasurement $ "party-measurements/" <> name <> ".csv"
