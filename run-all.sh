@@ -37,7 +37,8 @@ fi
 
 cargo install cargo-criterion
 svg_to_pdf() {
-    magick -density 100 "$1" "${1%.pdf}"
+    echo "Converting $1 into ${1%.svg}.pdf"
+    magick -density 100 "$1" "${1%.svg}.pdf"
 }
 
 
@@ -47,7 +48,7 @@ results=""
 
 pushd non_interactive
 echo "====== Running non-interactive benchmarks ======"
-cargo criterion --message-format=json | tee results/benchmarks.json FIXME uncomment
+cargo criterion --message-format=json | tee results/benchmarks.json
 echo "====== Analyzing non-interactive benchmarks ======"
 cargo run --bin analyze c5.xlarge results/benchmarks.json
 results="$results
@@ -57,6 +58,9 @@ results="$results
 
 # convert the resulting svgs to latex-embeddable pdfs
 for file in \
+    results/aggregate_nist_all_curves_t10.svg \
+    results/aggregate_nist_all_curves_t100.svg \
+    results/aggregate_nist_all_curves_t1000.svg \
     results/aggregate_nist-deviant_all_curves_t10.svg \
     results/aggregate_nist-deviant_all_curves_t100.svg \
     results/aggregate_nist-deviant_all_curves_t1000.svg \
@@ -64,9 +68,9 @@ for file in \
     results/sign_nist_all_curves_t10.svg \
     results/sign_nist_all_curves_t100.svg \
     results/sign_nist_all_curves_t1000.svg; do
-        svg_to_pdf $file
+        svg_to_pdf $file;
         results="$results
-- ${file%.pdf}"
+- non_interactive/${file%.svg}.pdf";
 done
 
 popd
@@ -74,6 +78,7 @@ popd
 
 pushd interactive
 echo "====== Running interactive benchmarks ======"
+cargo build --release
 
 echo "------ interactive/coordinator-measurements/ ------"
 runhaskell run.hs coord-delay
