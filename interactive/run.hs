@@ -14,7 +14,7 @@ import Control.Concurrent.Async (withAsync, wait, forConcurrently)
 import Control.Monad (forM_)
 import Data.ByteString.Lazy.Char8 (pack)
 import System.Environment (getArgs)
-import System.Directory (removeDirectoryRecursive, createDirectoryIfMissing, listDirectory)
+import System.Directory (doesDirectoryExsit, removeDirectoryRecursive, createDirectoryIfMissing, listDirectory)
 
 benchmark = "./target/release/frost-online-benchmark"
 
@@ -37,7 +37,7 @@ main = do
         -- generate keys
         let n = 1000
         putStrLn $ "Running for n=" <> show n <> ", t=" <> show t
-        removeDirectoryRecursive "temp-keys"
+        when (doesDirectoryExsit "temp-keys") $ removeDirectoryRecursive "temp-keys"
         createDirectoryIfMissing True "temp-keys"
         exe benchmark "keygen" (show n) (show t)
         keys <- pure . take t . map ("temp-keys/" <>) . filter (/= "public.json") =<< listDirectory "temp-keys"

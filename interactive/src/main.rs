@@ -231,9 +231,10 @@ fn compute_stats(measurements: Vec<usize>) -> (usize, f64) {
     let len = measurements.len();
     let avg = measurements.iter().sum::<usize>() / len;
     let square = |x| x * x;
+    let diff = |a, b| if a > b { a - b } else { b - a };
     let variance = measurements
         .into_iter()
-        .map(|m| square(m - avg))
+        .map(|m| square(diff(m, avg)))
         .sum::<usize>()
         / len;
     let stddev = (variance as f64).sqrt();
@@ -348,7 +349,7 @@ async fn party(key_package: frost::keys::KeyPackage, deviate: bool) {
 async fn read_packet(socket: &mut TcpStream) -> Vec<u8> {
     use tokio::io::AsyncReadExt;
     let mut size_buf = [0u8; 4];
-    socket.read(&mut size_buf).await.unwrap();
+    socket.read_exact(&mut size_buf).await.unwrap();
     let size = usize::try_from(u32::from_le_bytes(size_buf)).unwrap();
 
     let mut buf = Vec::new();
