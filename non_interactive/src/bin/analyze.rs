@@ -117,7 +117,7 @@ fn make_commit_tex(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
 
     if benchmarks_results.len() != 2 {
         eprintln!(
-            "- nexpected amount of benchmark data: {} != 2; skipping",
+            "- unexpected amount of benchmark data: {} != 2; skipping",
             benchmarks_results.len(),
         );
         return Ok(());
@@ -131,14 +131,14 @@ fn make_commit_tex(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
         "\\textbf{{{:.1}{}}} for {},",
         benchmarks_results[0].mean.estimate,
         benchmarks_results[0].mean.unit,
-        benchmarks_results[0].id,
+        transform_id(&benchmarks_results[0].id),
     )?;
     writeln!(
         &mut f,
         "and \\textbf{{{:.1}{}}} for {} curve.",
         benchmarks_results[1].mean.estimate,
         benchmarks_results[1].mean.unit,
-        benchmarks_results[1].id,
+        transform_id(&benchmarks_results[1].id),
     )?;
 
     Ok(())
@@ -337,7 +337,7 @@ fn draw_plot(mut results: Vec<(String, Vec<BenchmarkComplete<BenchmarkId>>)>) ->
     let mut data: BTreeMap<String, Vec<(u32, Measurement)>> = BTreeMap::new();
     for (hardware, results) in &results {
         for result in results {
-            let id = format!("{curve}, {hardware}", curve = result.id.curve);
+            let id = format!("{curve}, {hardware}", curve = transform_id(&result.id.curve));
             let curve_data = data.entry(id).or_default();
             let x = result.id.t;
             curve_data.push((x, result.mean.clone()));
@@ -441,7 +441,7 @@ fn make_table(results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
     use std::io::Write;
     writeln!(&mut f, "\\begin{{itemize}}")?;
     writeln!(&mut f, "\\item")?;
-    writeln!(&mut f, "  For ed448 curve,")?;
+    writeln!(&mut f, "  For Edwards448 curve,")?;
     writeln!(
         &mut f,
         "  from \\textbf{{{:.1}{}}} for $t=2$",
@@ -453,7 +453,7 @@ fn make_table(results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
         ed448_t100.0, ed448_t100.1
     )?;
     writeln!(&mut f, "\\item")?;
-    writeln!(&mut f, "  For ed25519 curve,")?;
+    writeln!(&mut f, "  For Edwards25519 curve,")?;
     writeln!(
         &mut f,
         "  from \\textbf{{{:.1}{}}} for $t=2$",
@@ -473,7 +473,7 @@ fn make_table(results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
     // the header, column names
     write!(&mut f, "t")?;
     for curve in columns.keys() {
-        write!(&mut f, " & {}", curve)?;
+        write!(&mut f, " & {}", transform_id(curve))?;
     }
     writeln!(&mut f, " \\\\")?;
     // column names done
@@ -618,6 +618,16 @@ fn main() -> Result<()> {
     }
 
     Ok(())
+}
+
+fn transform_id(s: &str) -> &str {
+    match s {
+        "ed25519" => "Edwards25519",
+        "ed448" => "Edwards448",
+        "ed25519 (deviant)" => "Edwards25519 (deviant)",
+        "ed448 (deviant)" => "Edwards448 (deviant)",
+        other => other,
+    }
 }
 
 struct TotalF64(f64);
