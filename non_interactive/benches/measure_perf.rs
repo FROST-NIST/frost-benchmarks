@@ -33,16 +33,21 @@ fn round1_commit(c: &mut criterion::Criterion) {
     drop(g);
 }
 
+fn params() -> Vec<(u16, u16)> {
+    (2..=3)
+        .chain((5..100).step_by(5))
+        .chain((100..=1000).step_by(100))
+        .map(|t| (t, 1000))
+        .collect()
+}
+
 fn round2_sign(c: &mut criterion::Criterion) {
     let mut rng = rand_dev::DevRng::new();
 
     let mut msg = [0u8; 100];
     rng.fill_bytes(&mut msg);
 
-    let params = iter::once(2)
-        .chain((5..=100).step_by(5))
-        .map(|t| (t, 100))
-        .collect::<Vec<_>>();
+    let params = params();
 
     for &(t, n) in &params {
         let mut g = c.benchmark_group(format!("sign/ed448/t{t}n{n}"));
@@ -106,18 +111,17 @@ fn aggregate(c: &mut criterion::Criterion) {
     let mut msg = [0u8; 100];
     rng.fill_bytes(&mut msg);
 
-    let params = iter::once(2)
-        .chain((5..=100).step_by(5))
-        .map(|t| (t, 100))
-        .collect::<Vec<_>>();
+    let params = params();
 
     for &(t, n) in &params {
         let mut g = c.benchmark_group(format!("aggregate/ed448/t{t}n{n}"));
-        aggregate_inner::<frost::nist::Ed448>(&mut g, &mut rng, "nist", t, n, &msg);
+        aggregate_inner::<frost::nist::Ed448>(&mut g, &mut rng, "nist", t, n, &msg, false);
+        aggregate_inner::<frost::nist::Ed448>(&mut g, &mut rng, "nist-deviant", t, n, &msg, true);
     }
     for &(t, n) in &params {
         let mut g = c.benchmark_group(format!("aggregate/ed25519/t{t}n{n}"));
-        aggregate_inner::<frost::nist::Ed25519>(&mut g, &mut rng, "nist", t, n, &msg);
+        aggregate_inner::<frost::nist::Ed25519>(&mut g, &mut rng, "nist", t, n, &msg, false);
+        aggregate_inner::<frost::nist::Ed25519>(&mut g, &mut rng, "nist-deviant", t, n, &msg, true);
     }
 }
 
@@ -128,6 +132,7 @@ fn aggregate_inner<F: Frost>(
     t: u16,
     n: u16,
     msg: &[u8],
+    deviate: bool,
 ) {
     let (public_key_info, key_shares) = F::generate_shares(rng, t, n).unwrap();
     g.bench_function(protocol_name, |b| {
@@ -140,13 +145,13 @@ fn aggregate_inner<F: Frost>(
                     .collect::<Vec<_>>();
 
                 // Round 1 - Commit
-                let (nonces, commitments): (Vec<_>, Vec<_>) = signers_indexes
+                let (nonces, mut commitments): (Vec<_>, Vec<_>) = signers_indexes
                     .iter()
                     .map(|i| F::commit(rng, &key_shares[i]).unwrap())
                     .unzip();
 
                 // Round 2 - Sign
-                let sig_shares = signers_indexes
+                let mut sig_shares = signers_indexes
                     .iter()
                     .zip(nonces)
                     .map(|(i, my_nonce)| {
@@ -160,6 +165,19 @@ fn aggregate_inner<F: Frost>(
                         .unwrap()
                     })
                     .collect::<Vec<_>>();
+
+                if deviate {
+                    let i = signers_indexes.index(0);
+                    let (my_nonce, comm) = F::commit(rng, &key_shares[i]).unwrap();
+                    commitments[0] = comm;
+                    sig_shares[0] = F::sign(
+                        &key_shares[i],
+                        &signers_identities,
+                        &commitments,
+                        my_nonce,
+                        msg,
+                    ).unwrap();
+                }
 
                 (signers_identities, commitments, sig_shares)
             },

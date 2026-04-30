@@ -1,0 +1,23 @@
+\begin{itemize}
+\item
+  For Edwards448 curve,
+  from \textbf{2.0ms} for $t=2$
+  to \textbf{14.3ms} for $t=100$
+\item
+  For Edwards25519 curve,
+  from \textbf{218.8μs} for $t=2$
+  to \textbf{2.5ms} for $t=100$
+\end{itemize}
+
+\begin{longtable}[]{@{}lllll@{}}
+\toprule\noalign{}
+t & Edwards25519 & Edwards25519 (deviant) & Edwards448 & Edwards448 (deviant) \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+2 & 218.8μs ± 439.3ns & 526.2μs ± 1.3μs & 2.0ms ± 1.1μs & 5.6ms ± 4.9μs \\
+10 & 414.0μs ± 427.3ns & 1.9ms ± 682.5ns & 3.0ms ± 8.2μs & 21.0ms ± 7.9μs \\
+100 & 2.5ms ± 1.6μs & 21.0ms ± 39.4μs & 14.3ms ± 13.3μs & 205.8ms ± 38.6μs \\
+1000 & 24.2ms ± 18.5μs & 541.4ms ± 319.6μs & 131.0ms ± 117.3μs & 3187.5ms ± 254.4μs \\
+\end{longtable}

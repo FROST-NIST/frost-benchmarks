@@ -16,9 +16,10 @@ async fn main() {
         coordinator(t, measurement).await;
     } else if command == "party" {
         let key_file = args.next().unwrap();
+        let deviate = args.next().map(|s| s == "--deviate").unwrap_or(false);
         let keys = std::fs::read(key_file).unwrap();
         let keys = serde_json::from_slice(&keys).unwrap();
-        party(keys).await;
+        party(keys, deviate).await;
     } else if command == "keygen" {
         let n: u16 = args.next().unwrap().parse().unwrap();
         let t: u16 = args.next().unwrap().parse().unwrap();
@@ -57,24 +58,24 @@ async fn coordinator(t: u16, measurement: String) {
     async fn signing_pipeline(
         parties: &mut [TcpStream],
         idens: &[frost::Identifier],
-        coordinator_delay: Duration,
-        party_delay: Duration,
+        delay: Duration,
     ) -> AllStats {
-        let mut size_sent = 0;
-        let mut size_recvd = 0;
         let start = std::time::Instant::now();
 
         // start the signing once
         join_all(parties.iter_mut().map(|sock| async {
+            // write the first one without delay, as if the two packets make up
+            // one command to start signing (it could be made into a command
+            // with an argument instead of two packets, but that requires some
+            // parsing)
             write_packet(sock, b"sign").await;
-            let party_delay = serde_json::to_vec(&party_delay).unwrap();
-            write_packet(sock, &party_delay).await;
+            let party_delay = serde_json::to_vec(&delay).unwrap();
+            write_packet_with_delay(sock, &party_delay, delay).await;
         }))
         .await;
 
         // round 1: collect commitments
         let comms = join_all(parties.iter_mut().map(read_packet)).await;
-        size_recvd += comms.iter().map(|bs| bs.len()).sum::<usize>();
         // make a map for library
         let comms =
             std::collections::BTreeMap::from_iter(comms.iter().enumerate().map(|(i, comm)| {
@@ -86,20 +87,17 @@ async fn coordinator(t: u16, measurement: String) {
         let message = b"foobar";
         let comms_and_message = (comms, message);
 
-        // Add delay
-        tokio::time::sleep(coordinator_delay).await;
-
         // send the commitments to everyone
         let comms_bytes = serde_json::to_vec(&comms_and_message).unwrap();
-        join_all(parties.iter_mut().map(|sock| {
-            size_sent += comms_bytes.len();
-            write_packet(sock, &comms_bytes)
-        }))
+        join_all(
+            parties
+                .iter_mut()
+                .map(|sock| write_packet_with_delay(sock, &comms_bytes, delay)),
+        )
         .await;
 
         // round 2: collect partial signatures for the message
         let partial_sigs = join_all(parties.iter_mut().map(read_packet)).await;
-        size_recvd += partial_sigs.iter().map(|bs| bs.len()).sum::<usize>();
         let partial_sigs = std::collections::BTreeMap::from_iter(
             partial_sigs.into_iter().enumerate().map(|(i, psig)| {
                 let iden = idens[i];
@@ -113,13 +111,21 @@ async fn coordinator(t: u16, measurement: String) {
         let public_key_package = std::fs::read("temp-keys/public.json").unwrap();
         let public_key_package: frost::keys::PublicKeyPackage =
             serde_json::from_slice(&public_key_package).unwrap();
-        let signature =
-            frost::aggregate(&signing_package, &partial_sigs, &public_key_package).unwrap();
-        public_key_package
-            .verifying_key()
-            .verify(message, &signature)
-            .unwrap();
-        // signature is valid
+        let mb_signature = frost_core::aggregate_custom(
+            &signing_package,
+            &partial_sigs,
+            &public_key_package,
+            frost_core::CheaterDetection::AllCheaters,
+        );
+        match mb_signature {
+            Ok(signature) => public_key_package
+                .verifying_key()
+                .verify(message, &signature)
+                .unwrap(),
+            Err(frost::Error::InvalidSignatureShare { .. }) => (), // Invalid signature because of deviation
+            Err(e) => panic!("can't reconstruct signature: {e}"),
+        }
+        // signature done
 
         let coordinator_time = start.elapsed();
 
@@ -130,13 +136,11 @@ async fn coordinator(t: u16, measurement: String) {
         )
         .await;
         AllStats {
-            avg_party_time: all_stats.iter().map(|s| s.time_taken).sum::<Duration>()
-                / all_stats.len() as u32,
-            coordinator_time,
-            avg_party_memory: all_stats.iter().map(|s| s.max_allocated).sum::<usize>()
-                / all_stats.len(),
-            size_sent,
-            size_recvd,
+            party_times: all_stats.iter().map(|s| s.time_taken).collect(),
+            coordinator_time: vec![coordinator_time],
+            party_memories: all_stats.iter().map(|s| s.max_allocated).collect(),
+            sizes_sent: all_stats.iter().map(|s| s.total_sent).collect(),
+            sizes_recvd: all_stats.iter().map(|s| s.total_received).collect(),
         }
     }
 
@@ -151,7 +155,7 @@ async fn coordinator(t: u16, measurement: String) {
     }
 
     if measurement == "party-delay" || measurement == "coord-delay" {
-        println!("ping,avg_time");
+        println!("ping,avg_time,standard_deviation");
     } else if measurement == "transfer" || measurement == "memory" {
         // don't print header, it's multi shot to single csv
     } else {
@@ -166,63 +170,75 @@ async fn coordinator(t: u16, measurement: String) {
 
     for delay in network_delays {
         let network_delay = Duration::from_millis(*delay);
-        let coordinator_delay = if measurement == "coord-delay" {
-            network_delay
-        } else {
-            Duration::ZERO
-        };
-        let party_delay = if measurement == "party-delay" {
-            network_delay
-        } else {
-            Duration::ZERO
-        };
         // stupid async, can't map with a captured mutable reference
-        let mut all_measurements = Vec::new();
+        let mut all_measurements = AllStats::default();
         for _ in 0..5 {
-            let stat = signing_pipeline(&mut parties, &idens, coordinator_delay, party_delay).await;
-            all_measurements.push(stat);
+            let stat = signing_pipeline(&mut parties, &idens, network_delay).await;
+            all_measurements.update(stat);
         }
-        let len = all_measurements.len();
         if measurement == "party-delay" {
-            let avg = all_measurements
+            let party_times = all_measurements
+                .party_times
                 .into_iter()
-                .map(|m| m.coordinator_time.as_millis())
-                .sum::<u128>()
-                / len as u128;
-            println!("{},{}", delay, avg);
+                .map(|m| m.as_millis() as usize)
+                .collect();
+            let (avg, stddev) = compute_stats(party_times);
+            println!("{},{},{}", delay, avg, stddev);
         } else if measurement == "coord-delay" {
-            let avg = all_measurements
+            let coord_times = all_measurements
+                .coordinator_time
                 .into_iter()
-                .map(|m| m.avg_party_time.as_millis())
-                .sum::<u128>()
-                / len as u128;
-            println!("{},{}", delay, avg);
+                .map(|m| m.as_millis() as usize)
+                .collect();
+            let (avg, stddev) = compute_stats(coord_times);
+            println!("{},{},{}", delay, avg, stddev);
         } else if measurement == "transfer" {
-            let recvd = all_measurements.iter().map(|m| m.size_recvd).sum::<usize>();
-            let sent = all_measurements
-                .into_iter()
-                .map(|m| m.size_sent)
-                .sum::<usize>();
-            println!("{},{},{}", t, recvd, sent);
+            let (recvd_avg, recvd_stddev) = compute_stats(all_measurements.sizes_recvd);
+            let (sent_avg, sent_stddev) = compute_stats(all_measurements.sizes_sent);
+            println!(
+                "{},{},{},{},{}",
+                t, recvd_avg, recvd_stddev, sent_avg, sent_stddev
+            );
         } else if measurement == "memory" {
-            let avg = all_measurements
-                .into_iter()
-                .map(|m| m.avg_party_memory)
-                .sum::<usize>()
-                / len;
-            println!("{},{}", t, avg);
+            let (avg, stddev) = compute_stats(all_measurements.party_memories);
+            println!("{},{},{}", t, avg, stddev);
         }
     }
 
     join_all(parties.iter_mut().map(|sock| write_packet(sock, b"stop"))).await;
 }
 
+#[derive(Default)]
 struct AllStats {
-    avg_party_time: Duration,
-    coordinator_time: Duration,
-    size_sent: usize,
-    size_recvd: usize,
-    avg_party_memory: usize,
+    party_times: Vec<Duration>,
+    coordinator_time: Vec<Duration>,
+    sizes_sent: Vec<usize>,
+    sizes_recvd: Vec<usize>,
+    party_memories: Vec<usize>,
+}
+
+impl AllStats {
+    fn update(&mut self, other: Self) {
+        self.party_times.extend(other.party_times);
+        self.coordinator_time.extend(other.coordinator_time);
+        self.sizes_sent.extend(other.sizes_sent);
+        self.sizes_recvd.extend(other.sizes_recvd);
+        self.party_memories.extend(other.party_memories);
+    }
+}
+
+fn compute_stats(measurements: Vec<usize>) -> (usize, f64) {
+    let len = measurements.len();
+    let avg = measurements.iter().sum::<usize>() / len;
+    let square = |x| x * x;
+    let diff = |a, b| if a > b { a - b } else { b - a };
+    let variance = measurements
+        .into_iter()
+        .map(|m| square(diff(m, avg)))
+        .sum::<usize>()
+        / len;
+    let stddev = (variance as f64).sqrt();
+    (avg, stddev)
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -231,9 +247,11 @@ struct PartyStats {
     total_allocated: usize,
     current_allocated: usize,
     max_allocated: usize,
+    total_received: usize,
+    total_sent: usize,
 }
 
-async fn party(key_package: frost::keys::KeyPackage) {
+async fn party(key_package: frost::keys::KeyPackage, deviate: bool) {
     let mut socket = TcpStream::connect("127.0.0.1:1337".to_owned())
         .await
         .unwrap();
@@ -244,6 +262,7 @@ async fn party(key_package: frost::keys::KeyPackage) {
     async fn signing_pipeline(
         sock: &mut TcpStream,
         key_package: &frost::keys::KeyPackage,
+        deviate: bool,
         delay: Duration,
     ) {
         /*
@@ -254,36 +273,49 @@ async fn party(key_package: frost::keys::KeyPackage) {
           |        presig
         3 | P  ------------> C
         */
-        // On coordinator we add delay between 1 and 2
-        // On party, between 2 and 3
 
         let mut rng = rand::rngs::OsRng;
 
+        let mut size_sent = 0;
+        let mut size_recvd = 0;
         let start = std::time::Instant::now();
 
         // round 1: generate commitment
         let (nonces, commitments) = frost::round1::commit(key_package.signing_share(), &mut rng);
         let data = serde_json::to_vec(&commitments).unwrap();
-        write_packet(sock, &data).await;
+        write_packet_with_delay(sock, &data, delay).await;
+        size_sent += data.len();
         drop(data);
         // receive commitments
         let comms_and_message = read_packet(sock).await;
-        let (comms, message): (_, Vec<u8>) = serde_json::from_slice(&comms_and_message).unwrap();
-
-        // Add delay
-        tokio::time::sleep(delay).await;
+        size_recvd += comms_and_message.len();
+        let (mut comms, message): (std::collections::BTreeMap<_, _>, Vec<u8>) =
+            serde_json::from_slice(&comms_and_message).unwrap();
 
         // round 2: send partial signature for message
+        let nonces = if deviate {
+            // generate a share unrelated to commitment for deviation
+            let r =
+                frost_ed25519::round1::SigningNonces::new(key_package.signing_share(), &mut rng);
+            // put its commitment into our signing package to prevent a library
+            // error when signing
+            *comms.get_mut(key_package.identifier()).unwrap() = r.commitments().clone();
+            r
+        } else {
+            nonces
+        };
         let signing_package = frost::SigningPackage::new(comms, &message);
         let psig = frost::round2::sign(&signing_package, &nonces, key_package).unwrap();
+        let time_taken = start.elapsed();
+        // Protocol done, the output is a partial signature on each node
+
         let psig = serde_json::to_vec(&psig).unwrap();
-        write_packet(sock, &psig).await;
+        write_packet_with_delay(sock, &psig, delay).await;
+        size_sent += psig.len();
 
         drop(psig);
         drop(signing_package);
         drop(nonces);
-
-        let time_taken = start.elapsed();
 
         let alloc_stats = COUNTING.stats();
         let stats = PartyStats {
@@ -291,8 +323,11 @@ async fn party(key_package: frost::keys::KeyPackage) {
             total_allocated: alloc_stats.0,
             current_allocated: alloc_stats.1,
             max_allocated: alloc_stats.2,
+            total_received: size_recvd,
+            total_sent: size_sent,
         };
         let stats = serde_json::to_vec(&stats).unwrap();
+        // write without delay since the stats are not part of the protocol
         write_packet(sock, &stats).await;
     }
 
@@ -301,7 +336,7 @@ async fn party(key_package: frost::keys::KeyPackage) {
         if command == b"sign" {
             let delay = read_packet(&mut socket).await;
             let delay = serde_json::from_slice(&delay).unwrap();
-            signing_pipeline(&mut socket, &key_package, delay).await;
+            signing_pipeline(&mut socket, &key_package, deviate, delay).await;
         } else if command == b"stop" {
             break;
         } else {
@@ -314,7 +349,7 @@ async fn party(key_package: frost::keys::KeyPackage) {
 async fn read_packet(socket: &mut TcpStream) -> Vec<u8> {
     use tokio::io::AsyncReadExt;
     let mut size_buf = [0u8; 4];
-    socket.read(&mut size_buf).await.unwrap();
+    socket.read_exact(&mut size_buf).await.unwrap();
     let size = usize::try_from(u32::from_le_bytes(size_buf)).unwrap();
 
     let mut buf = Vec::new();
@@ -329,6 +364,11 @@ async fn write_packet(socket: &mut TcpStream, data: &[u8]) {
     let size = u32::try_from(data.len()).unwrap();
     socket.write_all(&size.to_le_bytes()).await.unwrap();
     socket.write_all(data).await.unwrap();
+}
+
+async fn write_packet_with_delay(socket: &mut TcpStream, data: &[u8], ping: Duration) {
+    tokio::time::sleep(ping).await;
+    write_packet(socket, data).await;
 }
 
 struct CountingAlloc {

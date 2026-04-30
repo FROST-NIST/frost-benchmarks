@@ -10,7 +10,7 @@
 
 ```
 cargo criterion --message-format=json | tee results/benchmarks.json
-cargo run --bin analyze < results/benchmarks.json
+cargo run --bin analyze c5.xlarge results/benchmarks.json
 ```
 
 Benchmark data will be written to `results/benchmark.json` while graphs will be

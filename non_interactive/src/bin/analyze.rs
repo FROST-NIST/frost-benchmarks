@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use anyhow::{bail, Context, Result};
 use plotters::prelude::*;
 
-const PALLETE: &[RGBColor] = &[RED, BLUE, MAGENTA, CYAN];
+const PALLETE: &[RGBColor] = &[RED, BLUE, MAGENTA, GREEN];
 
 #[derive(serde::Deserialize, Clone, Debug)]
 pub struct BenchmarkComplete<Id = String> {
@@ -14,6 +14,8 @@ pub struct BenchmarkComplete<Id = String> {
 #[derive(serde::Deserialize, Clone, Debug)]
 pub struct Measurement {
     estimate: f64,
+    lower_bound: f64,
+    upper_bound: f64,
     unit: String,
 }
 
@@ -46,26 +48,12 @@ fn parse_completed_benchmarks<'a>(
 fn draw_commit_plot(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
     eprintln!("Draw commits plot");
     const OUT: &str = "results/commit.svg";
-
-    let mut benchmarks_results = benchmarks_results
-        .iter()
-        .filter(|res| res.id.starts_with("commit/"))
-        .cloned()
-        .collect::<Vec<_>>();
     if benchmarks_results.is_empty() {
         eprintln!("- no data, skipping");
         return Ok(());
     }
-    prettify_units(&mut benchmarks_results)?;
-
-    // Prettify IDs
-    for result in &mut benchmarks_results {
-        let parts = result.id.split('/').collect::<Vec<_>>();
-        assert_eq!(parts[0], "commit");
-
-        let new_id = parts[2].to_owned() + "/" + parts[1];
-        result.id = new_id;
-    }
+    let (half_max_error, half_max_error_unit) =
+        calculate_half_max_error(benchmarks_results.iter())?;
 
     let ids = benchmarks_results
         .iter()
@@ -84,12 +72,19 @@ fn draw_commit_plot(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
     let root = SVGBackend::new(OUT, (1280, 960)).into_drawing_area();
     root.fill(&WHITE)?;
 
+    let mut range_y =
+        plotters::data::fitting_range(benchmarks_results.iter().map(|r| &r.mean.estimate));
+    range_y.start = 0.;
+
     let mut chart = ChartBuilder::on(&root)
         .x_label_area_size(60)
         .y_label_area_size(60)
         .margin(5)
-        .caption("Round 1 - Commit", ("sans-serif", 30.0))
-        .build_cartesian_2d(ids.as_slice().into_segmented(), 0f64..110f64)?;
+        .caption(
+            format!("Round 1 - Commit, max error ±{half_max_error:.1}{half_max_error_unit}"),
+            ("sans-serif", 30.0),
+        )
+        .build_cartesian_2d(ids.as_slice().into_segmented(), range_y)?;
 
     chart
         .configure_mesh()
@@ -116,21 +111,102 @@ fn draw_commit_plot(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
     root.present().context("unable write results to file")
 }
 
-fn prettify_units<Id>(results: &mut [BenchmarkComplete<Id>]) -> Result<()> {
+fn make_commit_tex(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
+    eprintln!("Make commit tex");
+    const OUT: &str = "results/commit.tex";
+
+    if benchmarks_results.len() != 2 {
+        eprintln!(
+            "- unexpected amount of benchmark data: {} != 2; skipping",
+            benchmarks_results.len(),
+        );
+        return Ok(());
+    }
+
+    // now results.id is curve name, and results.mean.estimate is the value
+    let mut f = std::fs::File::create(OUT)?;
+    use std::io::Write;
+    writeln!(
+        &mut f,
+        "\\textbf{{{:.1}{}}} for {},",
+        benchmarks_results[0].mean.estimate,
+        benchmarks_results[0].mean.unit,
+        transform_id(&benchmarks_results[0].id),
+    )?;
+    writeln!(
+        &mut f,
+        "and \\textbf{{{:.1}{}}} for {} curve.",
+        benchmarks_results[1].mean.estimate,
+        benchmarks_results[1].mean.unit,
+        transform_id(&benchmarks_results[1].id),
+    )?;
+
+    Ok(())
+}
+
+fn prettify_units<Id>(results: &mut [(String, Vec<BenchmarkComplete<Id>>)]) -> Result<()> {
     // We expect every result to be in `ns`
-    if results.iter().any(|res| res.mean.unit != "ns") {
+    if results
+        .iter()
+        .flat_map(|(_, r)| r)
+        .any(|res| res.mean.unit != "ns")
+    {
         anyhow::bail!("mean is not in ns")
     }
 
     // if every result is more than `1000`, then we can "upgrade" to μs
-    if results.iter().all(|res| res.mean.estimate > 1000.0) {
-        results.iter_mut().for_each(|res| {
-            res.mean.unit = "μs".into();
-            res.mean.estimate /= 1000.0;
-        });
+    for unit in ["μs", "ms"] {
+        // if amount of measurements that surpass 1000 are more than 60%, we advance unit
+        if results
+            .iter()
+            .flat_map(|(_, r)| r)
+            .filter(|res| res.mean.estimate > 1000.0)
+            .count()
+            * 10
+            >= results.len() * 6
+        {
+            results.iter_mut().flat_map(|(_, r)| r).for_each(|res| {
+                res.mean.unit = unit.into();
+                res.mean.estimate /= 1000.0;
+                res.mean.lower_bound /= 1000.0;
+                res.mean.upper_bound /= 1000.0;
+            });
+        } else {
+            break;
+        }
     }
 
     Ok(())
+}
+
+fn prettify_unit(mut time: f64, unit: String) -> (f64, String) {
+    let remaining_units = ["ns", "μs", "ms"].into_iter().skip_while(|u| *u != unit).skip(1);
+    let mut cur_unit = unit.as_str();
+    for next_unit in remaining_units {
+        if time >= 1000. {
+            time /= 1000.;
+            cur_unit = next_unit;
+        } else {
+            break;
+        }
+    }
+    (time, cur_unit.to_owned())
+}
+
+fn calculate_half_max_error<'a, Id: 'a>(
+    results: impl Iterator<Item = &'a BenchmarkComplete<Id>> + Clone,
+) -> Result<(f64, String)> {
+    let unit = results.clone().next().context("empty results")?.mean.unit.clone();
+    if results.clone().any(|res| res.mean.unit != unit) {
+        anyhow::bail!("units differ between results");
+    }
+
+    let max_error = results
+        .map(|res| (res.mean.upper_bound - res.mean.lower_bound).abs())
+        .max_by(|a, b| a.total_cmp(b))
+        .unwrap();
+    let half_max_error = max_error / 2.;
+    Ok(prettify_unit(half_max_error, unit))
 }
 
 /// Either sign or aggregate id
@@ -139,6 +215,7 @@ struct BenchmarkId {
     operation: Operation,
     curve: String,
     t: u32,
+    #[allow(unused)]
     n: u32,
     backend: String,
 }
@@ -147,7 +224,9 @@ impl std::str::FromStr for BenchmarkId {
     fn from_str(id: &str) -> Result<Self> {
         let regex = regex::Regex::new(r"^(\w+?)/([^/]+?)/t(\d+)n(\d+)/([^#]+?)$")
             .context("construct regex")?;
-        let captures = regex.captures(id).context("id doesn't match regex")?;
+        let captures = regex
+            .captures(id)
+            .with_context(|| format!("id `{id}` doesn't match regex"))?;
         let (_, [operation, curve, t, n, backend]) = captures.extract();
 
         Ok(Self {
@@ -185,29 +264,60 @@ impl std::fmt::Display for Operation {
     }
 }
 
-fn draw_plot(mut results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
+fn draw_plot(mut results: Vec<(String, Vec<BenchmarkComplete<BenchmarkId>>)>) -> Result<()> {
+    let (half_max_error, half_max_error_unit) =
+        calculate_half_max_error(results.iter().flat_map(|x| &x.1))?;
+
     prettify_units(&mut results)?;
 
-    let operation = results[0].id.operation;
-    assert!(results.iter().all(|res| res.id.operation == operation));
+    let operation = results[0].1[0].id.operation;
+    assert!(results
+        .iter()
+        .flat_map(|(_, r)| r)
+        .all(|res| res.id.operation == operation));
 
-    let backend = &results[0].id.backend;
+    let backend = &results[0].1[0].id.backend;
+    for r in results.iter().flat_map(|r| &r.1) {
+        assert_eq!(r.id.backend, *backend);
+    }
 
-    let fixed_n = results[0].id.n;
-    assert!(results.iter().all(|res| res.id.n == fixed_n));
+    let min_t = results
+        .iter()
+        .flat_map(|(_, r)| r)
+        .map(|r| r.id.t)
+        .min()
+        .unwrap();
+    let max_t = results
+        .iter()
+        .flat_map(|(_, r)| r)
+        .map(|r| r.id.t)
+        .max()
+        .unwrap();
 
-    let unit = &results[0].mean.unit;
-    assert!(results.iter().all(|res| res.mean.unit == *unit));
+    let unit = &results[0].1[0].mean.unit;
+    assert!(results
+        .iter()
+        .flat_map(|(_, r)| r)
+        .all(|res| res.mean.unit == *unit));
 
-    let out_path = format!("results/{operation}_{backend}_all_curves");
-    let out_path = format!("{out_path}_fixed_n{fixed_n}.svg");
+    let out_path = format!("results/{operation}_{backend}_all_curves_t{max_t}.svg");
 
     let root = SVGBackend::new(&out_path, (640 * 2, 480 * 2)).into_drawing_area();
     root.fill(&WHITE)?;
 
-    let plot_caption = format!("{operation:#}, {backend}, n = {fixed_n}");
-    let range_x = plotters::data::fitting_range(results.iter().map(|res| &res.id.t));
-    let range_y = plotters::data::fitting_range(results.iter().map(|res| &res.mean.estimate));
+    let plot_caption = format!(
+        "{operation:#}, t = {min_t}..{max_t}, max error ±{half_max_error:.1}{half_max_error_unit}"
+    );
+    let range_x =
+        plotters::data::fitting_range(results.iter().flat_map(|(_, r)| r).map(|res| &res.id.t));
+    let mut range_y = plotters::data::fitting_range(
+        results
+            .iter()
+            .flat_map(|(_, r)| r)
+            .map(|res| &res.mean.estimate),
+    );
+    range_y.start = 0.;
+
     let mut chart = ChartBuilder::on(&root)
         .x_label_area_size(60)
         .y_label_area_size(100)
@@ -223,26 +333,31 @@ fn draw_plot(mut results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
         .label_style(("sans-serif", 20))
         .draw()?;
 
-    // Maps backend name -> [(x, y)]
-    let mut data: BTreeMap<&str, Vec<(u32, f64)>> = BTreeMap::new();
-    for result in &results {
-        let id = &result.id.curve;
-        let backend_data = data.entry(id).or_default();
-        let x = result.id.t;
-        backend_data.push((x, result.mean.estimate));
+    // Maps curve name -> [(x, y)]
+    let mut data: BTreeMap<String, Vec<(u32, Measurement)>> = BTreeMap::new();
+    for (hardware, results) in &results {
+        for result in results {
+            let id = format!("{curve}, {hardware}", curve = transform_id(&result.id.curve));
+            let curve_data = data.entry(id).or_default();
+            let x = result.id.t;
+            curve_data.push((x, result.mean.clone()));
+        }
     }
 
     // Sort the `data` so the line above appears first in the list
     let mut data = data.into_iter().collect::<Vec<_>>();
     data.sort_by_cached_key(|(_curve, data)| {
-        TotalF64(-data.iter().max_by_key(|(x, _y)| x).unwrap().1)
+        TotalF64(-data.iter().max_by_key(|(x, _y)| x).unwrap().1.estimate)
     });
 
     for (i, (backend, data)) in data.iter().enumerate() {
         let color = PALLETE[i];
         chart
-            .draw_series(LineSeries::new(data.iter().copied(), color))?
-            .label(*backend)
+            .draw_series(LineSeries::new(
+                data.iter().map(|(x, y)| (*x, y.estimate)),
+                color,
+            ))?
+            .label(backend)
             .legend(move |(x, y)| PathElement::new(vec![(x, y), (x + 20, y)], &color));
     }
 
@@ -258,44 +373,261 @@ fn draw_plot(mut results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
     Ok(())
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let stdin = std::io::stdin().lock();
-    let stdin = serde_json::de::IoRead::new(stdin);
+fn make_table(results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
+    // change results shape to prettify them
+    let mut results = vec![(String::new(), results)];
+    let results = results.pop().unwrap().1;
 
-    let parsed_results = parse_completed_benchmarks(stdin).context("parse completed benchmarks")?;
+    let operation = results[0].id.operation;
+    results.iter().for_each(|res| assert_eq!(res.id.operation, operation));
+
+    let allowed_ts = [2, 10, 100, 1000];
+    // ordered map for consistent sorting of keys
+    let mut columns = std::collections::BTreeMap::<_, Vec<_>>::new();
+
+    for r in results.into_iter() {
+        // preliminarily eliminate ts that we don't use in the table
+        if allowed_ts.contains(&r.id.t) {
+            let key = match (r.id.curve.as_str(), r.id.backend.as_str()) {
+                ("ed448", "nist") => "ed448",
+                ("ed448", "nist-deviant") => "ed448 (deviant)",
+                ("ed25519", "nist") => "ed25519",
+                ("ed25519", "nist-deviant") => "ed25519 (deviant)",
+                x => anyhow::bail!("unexpected curve-backend: {x:?}"),
+            };
+            columns.entry(key).or_default().push(r);
+        }
+    }
+    columns.values().for_each(|c| c.iter().zip(columns["ed448"].iter()).for_each(|(r1, r2)| {
+        assert_eq!(r1.id.t, r2.id.t)
+    }));
+
+    // values for the bullet points
+    let ed448_t2 = columns["ed448"]
+        .iter()
+        .find(|x| x.id.t == 2)
+        .context("ed448 t=2 not found")?
+        .clone();
+    let ed448_t2 = prettify_unit(ed448_t2.mean.estimate, ed448_t2.mean.unit);
+    let ed448_t100 = columns["ed448"]
+        .iter()
+        .find(|x| x.id.t == 100)
+        .context("ed448 t=100 not found")?
+        .clone();
+    let ed448_t100 = prettify_unit(ed448_t100.mean.estimate, ed448_t100.mean.unit);
+    let ed25519_t2 = columns["ed25519"]
+        .iter()
+        .find(|x| x.id.t == 2)
+        .context("ed25519 t=2 not found")?
+        .clone();
+    let ed25519_t2 = prettify_unit(ed25519_t2.mean.estimate, ed25519_t2.mean.unit);
+    let ed25519_t100 = columns["ed25519"]
+        .iter()
+        .find(|x| x.id.t == 100)
+        .context("ed25519 t=100 not found")?
+        .clone();
+    let ed25519_t100 = prettify_unit(ed25519_t100.mean.estimate, ed25519_t100.mean.unit);
+    // table values - iterator of iterators, transposed `columns`
+    let len = columns["ed448"].len();
+    let table = (0..len).map(|i| {
+        assert_eq!(columns["ed448"][i].id.t, allowed_ts[i]);
+        columns.values().map(move |col| col[i].clone())
+    });
+
+    // Assemble the latex
+
+    let out_path = format!("results/{operation}.tex");
+    let mut f = std::fs::File::create(out_path)?;
+    use std::io::Write;
+    writeln!(&mut f, "\\begin{{itemize}}")?;
+    writeln!(&mut f, "\\item")?;
+    writeln!(&mut f, "  For Edwards448 curve,")?;
+    writeln!(
+        &mut f,
+        "  from \\textbf{{{:.1}{}}} for $t=2$",
+        ed448_t2.0, ed448_t2.1
+    )?;
+    writeln!(
+        &mut f,
+        "  to \\textbf{{{:.1}{}}} for $t=100$",
+        ed448_t100.0, ed448_t100.1
+    )?;
+    writeln!(&mut f, "\\item")?;
+    writeln!(&mut f, "  For Edwards25519 curve,")?;
+    writeln!(
+        &mut f,
+        "  from \\textbf{{{:.1}{}}} for $t=2$",
+        ed25519_t2.0, ed25519_t2.1
+    )?;
+    writeln!(
+        &mut f,
+        "  to \\textbf{{{:.1}{}}} for $t=100$",
+        ed25519_t100.0, ed25519_t100.1
+    )?;
+    writeln!(&mut f, "\\end{{itemize}}")?;
+
+    writeln!(&mut f, "")?;
+    let header_ls = String::from_utf8(vec![b'l'; 1 + columns.len()])?;
+    writeln!(&mut f, "\\begin{{longtable}}[]{{@{{}}{}@{{}}}}", header_ls)?;
+    writeln!(&mut f, "\\toprule\\noalign{{}}")?;
+    // the header, column names
+    write!(&mut f, "t")?;
+    for curve in columns.keys() {
+        write!(&mut f, " & {}", transform_id(curve))?;
+    }
+    writeln!(&mut f, " \\\\")?;
+    // column names done
+    writeln!(&mut f, "\\midrule\\noalign{{}}")?;
+    writeln!(&mut f, "\\endhead")?;
+    writeln!(&mut f, "\\bottomrule\\noalign{{}}")?;
+    writeln!(&mut f, "\\endlastfoot")?;
+    // table body
+    for (row, t) in table.zip(allowed_ts.into_iter()) {
+        write!(&mut f, "{}", t)?;
+        for cell in row {
+            let mean = prettify_unit(cell.mean.estimate, cell.mean.unit.clone());
+            let deviation = (cell.mean.upper_bound - cell.mean.lower_bound) / 2.0;
+            let deviation = prettify_unit(deviation, cell.mean.unit);
+            write!(&mut f, " & {:.1}{} ± {:.1}{}", mean.0, mean.1, deviation.0, deviation.1)?;
+        }
+        writeln!(&mut f, " \\\\")?;
+    }
+    writeln!(&mut f, "\\end{{longtable}}")?;
+
+    Ok(())
+}
+
+fn main() -> Result<()> {
+    let mut args = std::env::args().skip(1);
+
+    let mut parsed_results: Vec<(String, Vec<BenchmarkComplete>)> = vec![];
+    loop {
+        let Some(label) = args.next() else {
+            break;
+        };
+        let Some(results_path) = args.next() else {
+            bail!("invalid args")
+        };
+
+        let results = std::fs::read(results_path).context("read results")?;
+        let results = serde_json::de::SliceRead::new(&results);
+        let results = parse_completed_benchmarks(results).context("parse results")?;
+
+        parsed_results.push((label, results))
+    }
 
     // Round 1 - Commit
-    draw_commit_plot(&parsed_results).context("build commit plot")?;
+
+    let mut commit_results = parsed_results
+        .iter()
+        .map(|(hardware, results)| {
+            let results = results
+                .iter()
+                .filter(|result| result.id.starts_with("commit/"))
+                .cloned()
+                .collect::<Vec<_>>();
+            (hardware.clone(), results)
+        })
+        .collect::<Vec<_>>();
+    prettify_units(&mut commit_results)?;
+    // Prettify IDs
+    let mut commit_results = commit_results
+        .into_iter()
+        .flat_map(|(_, r)| r)
+        .collect::<Vec<_>>();
+    for result in &mut commit_results {
+        let parts = result.id.split('/').collect::<Vec<_>>();
+        assert_eq!(parts[0], "commit");
+        result.id = parts[1].to_owned();
+    }
+    commit_results.sort_unstable_by_key(|res| TotalF64(res.mean.estimate));
+
+    // Hm, why is hardware ignored in plot too?
+    draw_commit_plot(&commit_results).context("build commit plot")?;
+    make_commit_tex(&commit_results).context("make commit table")?;
 
     // Round 2 and 3 - Sign and Aggregate
-    let sign_results = parsed_results
-        .iter()
-        .filter(|res| res.id.starts_with("sign/") || res.id.starts_with("aggregate"))
-        .cloned()
-        .map(|res| {
-            Ok(BenchmarkComplete::<BenchmarkId> {
-                id: res.id.parse()?,
-                mean: res.mean,
-            })
+
+    let sign_and_aggregate_results = parsed_results
+        .into_iter()
+        .map(|(hardware, results)| {
+            let results = results
+                .into_iter()
+                .filter(|res| res.id.starts_with("sign/") || res.id.starts_with("aggregate"))
+                .map(|res| {
+                    Ok(BenchmarkComplete::<BenchmarkId> {
+                        id: res.id.parse()?,
+                        mean: res.mean,
+                    })
+                })
+                .collect::<Result<Vec<_>>>()?;
+            Ok((hardware, results))
         })
         .collect::<Result<Vec<_>>>()?;
 
+    for max_t in [Some(10), Some(100), None] {
+        for operation in [Operation::Sign, Operation::Aggregate] {
+            for backend in ["nist", "nist-deviant"] {
+                eprintln!("Draw a plot for {operation:?}");
+                let results_subset = sign_and_aggregate_results
+                    .iter()
+                    .map(|(hardware, results)| {
+                        let results = results
+                            .iter()
+                            .filter(|res| res.id.operation == operation)
+                            .filter(|res| {
+                                if let Some(max_t) = max_t {
+                                    res.id.t <= max_t
+                                } else {
+                                    true
+                                }
+                            })
+                            .filter(|res| res.id.backend == backend)
+                            .cloned()
+                            .collect::<Vec<_>>();
+                        (hardware.to_owned(), results)
+                    })
+                    .collect::<Vec<_>>();
+                if results_subset
+                    .iter()
+                    .all(|(_hardware, results)| results.is_empty())
+                {
+                    eprintln!("- it's empty — skip it");
+                    continue;
+                }
+                draw_plot(results_subset)?;
+            }
+        }
+    }
     for operation in [Operation::Sign, Operation::Aggregate] {
-        eprintln!("Draw a plot for {operation:?}");
-        let sign_results_subset = sign_results
+        eprintln!("Make a table for {operation:?}");
+        let results_subset = sign_and_aggregate_results
             .iter()
-            .filter(|res| res.id.operation == operation)
-            .filter(|res| res.id.n == 100)
-            .cloned()
+            .flat_map(|(_, results)| {
+                results
+                    .iter()
+                    .filter(|res| res.id.operation == operation)
+                    .cloned()
+            })
             .collect::<Vec<_>>();
-        if sign_results_subset.is_empty() {
+        if results_subset.is_empty() {
             eprintln!("- it's empty — skip it");
             continue;
         }
-        draw_plot(sign_results_subset)?;
+        make_table(results_subset)?;
     }
 
     Ok(())
+}
+
+fn transform_id(s: &str) -> &str {
+    match s {
+        "ed25519" => "Edwards25519",
+        "ed448" => "Edwards448",
+        "ed25519 (deviant)" => "Edwards25519 (deviant)",
+        "ed448 (deviant)" => "Edwards448 (deviant)",
+        other => other,
+    }
 }
 
 struct TotalF64(f64);

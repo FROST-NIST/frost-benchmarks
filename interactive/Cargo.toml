@@ -7,6 +7,7 @@ edition = "2021"
 
 [dependencies]
 frost-ed25519 = { path = "../frost-reference-impl/frost-ed25519/" }
+frost-core = { path = "../frost-reference-impl/frost-core/" }
 
 futures = { version = "0.3" }
 rand = "0.8"
