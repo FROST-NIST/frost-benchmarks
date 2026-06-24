@@ -8,7 +8,7 @@
 import Control.Monad (forM_, when)
 import Data.List (isPrefixOf, sort)
 import Graphics.Rendering.Chart.Easy
-import Graphics.Rendering.Chart.Backend.Cairo (toFile, fo_size, fo_format, FileFormat(SVG))
+import Graphics.Rendering.Chart.Backend.Cairo (toFile, fo_size, fo_format, FileFormat(PDF))
 import System.Environment (getArgs)
 import System.Directory (listDirectory, doesFileExist)
 import System.FilePath (dropExtension)
@@ -84,8 +84,8 @@ main = do
                     plot $ line filename [points]
                     plot . liftEC $ plot_errbars_values .= errors
 
-    let output = dropExtension input <> ".svg"
-    let fopts = def & fo_size .~ (1000, 1000) & fo_format .~ SVG
+    let output = dropExtension input <> ".pdf"
+    let fopts = def & fo_size .~ (1000, 1000) & fo_format .~ PDF
     toFile fopts output $ do
         setColors $ cycle (map opaque [blue,green,red,orange,violet,brown,navy,thistle])
         layout_all_font_styles . font_size .= 14

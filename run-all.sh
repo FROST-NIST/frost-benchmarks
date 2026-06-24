@@ -94,19 +94,14 @@ runhaskell run.hs memory
 echo "====== Analyzing interactive benchmarks ======"
 
 runhaskell draw.hs coordinator-measurements
-svg_to_pdf coordinator-measurements.svg
 results="$results\n- interactive/coordinator-measurements.pdf"
 runhaskell draw.hs coordinator-measurements-deviate
-svg_to_pdf coordinator-measurements-deviate.svg
 results="$results\n- interactive/coordinator-measurements-deviate.pdf"
 runhaskell draw.hs party-measurements
-svg_to_pdf party-measurements.svg
 results="$results\n- interactive/party-measurements.pdf"
 runhaskell draw.hs network-size.csv
-svg_to_pdf network-size.svg
 results="$results\n- interactive/network-size.pdf"
 runhaskell draw.hs max-memory.csv
-svg_to_pdf max-memory.svg
 results="$results\n- interactive/max-memory.pdf"
 
 runhaskell table.hs time > time.tex
