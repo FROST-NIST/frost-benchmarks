@@ -144,6 +144,34 @@ fn make_commit_tex(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
     Ok(())
 }
 
+fn make_commit_csv(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
+    eprintln!("Make commit tex");
+    const OUT: &str = "results/commit.csv";
+
+    if benchmarks_results.len() != 2 {
+        eprintln!(
+            "- unexpected amount of benchmark data: {} != 2; skipping",
+            benchmarks_results.len(),
+        );
+        return Ok(());
+    }
+
+    // now results.id is curve name, and results.mean.estimate is the value
+    let mut f = std::fs::File::create(OUT)?;
+    use std::io::Write;
+    writeln!(&mut f, "label,value")?;
+    for r in benchmarks_results.iter() {
+        writeln!(
+            &mut f,
+            "{},{}",
+            transform_id(&r.id),
+            convert_unit(r.mean.estimate, &r.mean.unit, "μs"),
+        )?;
+    }
+
+    Ok(())
+}
+
 fn prettify_units<Id>(results: &mut [(String, Vec<BenchmarkComplete<Id>>)]) -> Result<()> {
     // We expect every result to be in `ns`
     if results
@@ -191,6 +219,14 @@ fn prettify_unit(mut time: f64, unit: String) -> (f64, String) {
         }
     }
     (time, cur_unit.to_owned())
+}
+
+fn convert_unit(time: f64, unit: &str, target: &'static str) -> f64 {
+    let units = ["ns", "μs", "ms"];
+    let start_i = units.iter().position(|x| *x == unit).expect("invalid starting unit");
+    let target_i = units.iter().position(|x| *x == target).expect("invalid target unit");
+    let diff = target_i as i32 - start_i as i32;
+    time / 1000.0_f64.powi(diff)
 }
 
 fn calculate_half_max_error<'a, Id: 'a>(
@@ -497,6 +533,62 @@ fn make_table(results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
     Ok(())
 }
 
+fn make_csv(results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
+    // change results shape to prettify them
+    let mut results = vec![(String::new(), results)];
+    let results = results.pop().unwrap().1;
+
+    let operation = results[0].id.operation;
+    results.iter().for_each(|res| assert_eq!(res.id.operation, operation));
+
+    let mut columns = std::collections::BTreeMap::<_, Vec<_>>::new();
+
+    for r in results.into_iter() {
+        let key = match (r.id.curve.as_str(), r.id.backend.as_str()) {
+            ("ed448", "nist") => "ed448",
+            ("ed448", "nist-deviant") => "ed448_deviant",
+            ("ed25519", "nist") => "ed25519",
+            ("ed25519", "nist-deviant") => "ed25519_deviant",
+            x => anyhow::bail!("unexpected curve-backend: {x:?}"),
+        };
+        columns.entry(key).or_default().push(r);
+    }
+    columns.values().for_each(|c| c.iter().zip(columns["ed448"].iter()).for_each(|(r1, r2)| {
+        assert_eq!(r1.id.t, r2.id.t)
+    }));
+
+    // table values - iterator of iterators, transposed `columns`
+    let len = columns["ed448"].len();
+    let table = (0..len).map(|i| {
+        columns.values().map(move |col| col[i].clone())
+    });
+
+    let out_path = format!("results/{operation}.csv");
+    let mut f = std::fs::File::create(out_path)?;
+    use std::io::Write;
+    // the header, column names
+    write!(&mut f, "t")?;
+    for curve in columns.keys() {
+        write!(&mut f, ",{},{}_stddev", curve, curve)?;
+    }
+    writeln!(&mut f)?;
+    // table body
+    for row in table {
+        let mut row = row.peekable();
+        let t = row.peek().context("no data")?.id.t;
+        write!(&mut f, "{}", t)?;
+        for cell in row {
+            let mean = convert_unit(cell.mean.estimate, &cell.mean.unit, "ms");
+            let deviation = (cell.mean.upper_bound - cell.mean.lower_bound) / 2.0;
+            let deviation = convert_unit(deviation, &cell.mean.unit, "ms");
+            write!(&mut f, ",{},{}", mean, deviation)?;
+        }
+        writeln!(&mut f)?;
+    }
+
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
 
@@ -545,6 +637,7 @@ fn main() -> Result<()> {
     // Hm, why is hardware ignored in plot too?
     draw_commit_plot(&commit_results).context("build commit plot")?;
     make_commit_tex(&commit_results).context("make commit table")?;
+    make_commit_csv(&commit_results).context("make commit csv")?;
 
     // Round 2 and 3 - Sign and Aggregate
 
@@ -614,7 +707,8 @@ fn main() -> Result<()> {
             eprintln!("- it's empty — skip it");
             continue;
         }
-        make_table(results_subset)?;
+        make_table(results_subset.clone())?;
+        make_csv(results_subset)?;
     }
 
     Ok(())
