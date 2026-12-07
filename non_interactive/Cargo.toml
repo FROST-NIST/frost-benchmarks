@@ -8,9 +8,9 @@ edition = "2021"
 [dependencies]
 rand_core = "0.6"
 
-nist_frost = { package = "frost-core", path = "../frost-reference-impl/frost-core" }
-nist_frost_ed25519 = { package = "frost-ed25519", path = "../frost-reference-impl/frost-ed25519" }
-nist_frost_ed448 = { package = "frost-ed448", path = "../frost-reference-impl/frost-ed448" }
+nist_frost = { package = "frost-core", git = "https://github.com/FROST-NIST/frost-reference-impl", rev = "360dc251301f3238b8d183eb0111c62f91517ce7" }
+nist_frost_ed25519 = { package = "frost-ed25519", git = "https://github.com/FROST-NIST/frost-reference-impl", rev = "360dc251301f3238b8d183eb0111c62f91517ce7" }
+nist_frost_ed448 = { package = "frost-ed448", git = "https://github.com/FROST-NIST/frost-reference-impl", rev = "360dc251301f3238b8d183eb0111c62f91517ce7" }
 
 plotters = { version = "0.3", features = ["line_series"] }
 serde = { version = "1", features = ["derive"] }

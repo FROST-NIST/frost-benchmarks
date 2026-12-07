@@ -641,6 +641,7 @@ dependencies = [
 [[package]]
 name = "frost-core"
 version = "2.0.0"
+source = "git+https://github.com/FROST-NIST/frost-reference-impl?rev=360dc251301f3238b8d183eb0111c62f91517ce7#360dc251301f3238b8d183eb0111c62f91517ce7"
 dependencies = [
  "byteorder",
  "const-crc32-nostd",
@@ -662,6 +663,7 @@ dependencies = [
 [[package]]
 name = "frost-ed25519"
 version = "2.0.0"
+source = "git+https://github.com/FROST-NIST/frost-reference-impl?rev=360dc251301f3238b8d183eb0111c62f91517ce7#360dc251301f3238b8d183eb0111c62f91517ce7"
 dependencies = [
  "curve25519-dalek",
  "document-features",
@@ -674,6 +676,7 @@ dependencies = [
 [[package]]
 name = "frost-ed448"
 version = "2.0.0"
+source = "git+https://github.com/FROST-NIST/frost-reference-impl?rev=360dc251301f3238b8d183eb0111c62f91517ce7#360dc251301f3238b8d183eb0111c62f91517ce7"
 dependencies = [
  "document-features",
  "ed448-goldilocks",
@@ -686,6 +689,7 @@ dependencies = [
 [[package]]
 name = "frost-rerandomized"
 version = "2.0.0"
+source = "git+https://github.com/FROST-NIST/frost-reference-impl?rev=360dc251301f3238b8d183eb0111c62f91517ce7#360dc251301f3238b8d183eb0111c62f91517ce7"
 dependencies = [
  "derive-getters",
  "document-features",
