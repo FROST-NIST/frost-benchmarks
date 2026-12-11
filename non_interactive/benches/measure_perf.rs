@@ -1,5 +1,3 @@
-use core::iter;
-
 use frost_benchmarks::{self as frost, Frost};
 use rand_core::{CryptoRng, RngCore};
 
