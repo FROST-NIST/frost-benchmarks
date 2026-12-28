@@ -3,7 +3,7 @@ use std::{sync::atomic::Ordering, time::Duration};
 use futures::future::join_all;
 use tokio::net::TcpStream;
 
-use frost_ed25519 as frost;
+use frost_ed448 as frost;
 
 #[tokio::main]
 async fn main() {
@@ -197,7 +197,7 @@ async fn coordinator(t: u16, measurement: String) {
             let (sent_avg, sent_stddev) = compute_stats(all_measurements.sizes_sent);
             println!(
                 "{},{},{},{},{}",
-                t, recvd_avg, recvd_stddev, sent_avg, sent_stddev
+                t, sent_avg, sent_stddev, recvd_avg, recvd_stddev
             );
         } else if measurement == "memory" {
             let (avg, stddev) = compute_stats(all_measurements.party_memories);
@@ -295,8 +295,7 @@ async fn party(key_package: frost::keys::KeyPackage, deviate: bool) {
         // round 2: send partial signature for message
         let nonces = if deviate {
             // generate a share unrelated to commitment for deviation
-            let r =
-                frost_ed25519::round1::SigningNonces::new(key_package.signing_share(), &mut rng);
+            let r = frost::round1::SigningNonces::new(key_package.signing_share(), &mut rng);
             // put its commitment into our signing package to prevent a library
             // error when signing
             *comms.get_mut(key_package.identifier()).unwrap() = r.commitments().clone();
