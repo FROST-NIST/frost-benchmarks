@@ -62,6 +62,4 @@ mod generic {
 
     #[instantiate_tests(<frost::nist::Ed448>)]
     mod nist_ed448 {}
-    #[instantiate_tests(<frost::nist::Ed25519>)]
-    mod nist_ed25519 {}
 }

@@ -17,18 +17,6 @@ fn round1_commit(c: &mut criterion::Criterion) {
         });
     });
     drop(g);
-
-    let mut g = c.benchmark_group("commit/ed25519");
-    g.bench_function("nist", |b| {
-        let (_, shares) =
-            frost::nist::Ed25519::generate_shares(&mut keygen_rng.clone(), 2, 3).unwrap();
-        let share = &shares[0];
-        b.iter(|| {
-            let mut rng = commit_rng.clone();
-            frost::nist::Ed25519::commit(&mut rng, share).unwrap();
-        });
-    });
-    drop(g);
 }
 
 fn params() -> Vec<(u16, u16)> {
@@ -50,10 +38,6 @@ fn round2_sign(c: &mut criterion::Criterion) {
     for &(t, n) in &params {
         let mut g = c.benchmark_group(format!("sign/ed448/t{t}n{n}"));
         round2_sign_inner::<frost::nist::Ed448>(&mut g, &mut rng, "nist", t, n, &msg);
-    }
-    for &(t, n) in &params {
-        let mut g = c.benchmark_group(format!("sign/ed25519/t{t}n{n}"));
-        round2_sign_inner::<frost::nist::Ed25519>(&mut g, &mut rng, "nist", t, n, &msg);
     }
 }
 
@@ -115,11 +99,6 @@ fn aggregate(c: &mut criterion::Criterion) {
         let mut g = c.benchmark_group(format!("aggregate/ed448/t{t}n{n}"));
         aggregate_inner::<frost::nist::Ed448>(&mut g, &mut rng, "nist", t, n, &msg, false);
         aggregate_inner::<frost::nist::Ed448>(&mut g, &mut rng, "nist-deviant", t, n, &msg, true);
-    }
-    for &(t, n) in &params {
-        let mut g = c.benchmark_group(format!("aggregate/ed25519/t{t}n{n}"));
-        aggregate_inner::<frost::nist::Ed25519>(&mut g, &mut rng, "nist", t, n, &msg, false);
-        aggregate_inner::<frost::nist::Ed25519>(&mut g, &mut rng, "nist-deviant", t, n, &msg, true);
     }
 }
 

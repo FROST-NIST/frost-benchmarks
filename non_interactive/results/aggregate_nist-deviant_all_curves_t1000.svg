@@ -1,7 +1,7 @@
 <svg width="1280" height="960" viewBox="0 0 1280 960" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="0" width="1280" height="960" opacity="1" fill="#FFFFFF" stroke="none"/>
 <text x="640" y="25" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24.193548387096776" opacity="1" fill="#000000">
-Signature Aggregation, t = 2..1000, max error ±319.6μs
+Signature Aggregation, t = 2..1000, max error ±254.4μs
 </text>
 <line opacity="0.1" stroke="#000000" stroke-width="1" x1="129" y1="879" x2="129" y2="54"/>
 <line opacity="0.1" stroke="#000000" stroke-width="1" x1="140" y1="879" x2="140" y2="54"/>
@@ -261,15 +261,10 @@ t
 </text>
 <polyline fill="none" opacity="1" stroke="#000000" stroke-width="1" points="1259,880 1259,885 "/>
 <polyline fill="none" opacity="1" stroke="#FF0000" stroke-width="1" points="120,878 123,877 129,874 134,872 140,869 146,866 151,864 157,861 163,859 169,856 174,853 180,851 186,848 191,845 197,843 203,840 209,837 214,835 220,832 226,829 231,826 345,767 460,701 574,628 688,549 802,463 916,371 1030,272 1144,167 1259,54 "/>
-<polyline fill="none" opacity="1" stroke="#0000FF" stroke-width="1" points="120,879 123,879 129,879 134,879 140,879 146,878 151,878 157,878 163,878 169,877 174,877 180,877 186,876 191,876 197,876 203,876 209,875 214,875 220,875 226,874 231,874 345,867 460,858 574,846 688,833 802,818 916,802 1030,783 1144,762 1259,739 "/>
-<rect x="1068" y="436" width="187" height="61" opacity="0.8" fill="#FFFFFF" stroke="none"/>
-<rect x="1068" y="436" width="187" height="61" opacity="1" fill="none" stroke="#000000"/>
-<text x="1108" y="446" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
-ed448, c5.xlarge
+<rect x="1041" y="449" width="214" height="36" opacity="0.8" fill="#FFFFFF" stroke="none"/>
+<rect x="1041" y="449" width="214" height="36" opacity="1" fill="none" stroke="#000000"/>
+<text x="1081" y="459" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
+Edwards448, c5.xlarge
 </text>
-<text x="1108" y="471" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
-ed25519, c5.xlarge
-</text>
-<polyline fill="none" opacity="1" stroke="#FF0000" stroke-width="1" points="1078,454 1098,454 "/>
-<polyline fill="none" opacity="1" stroke="#0000FF" stroke-width="1" points="1078,479 1098,479 "/>
+<polyline fill="none" opacity="1" stroke="#FF0000" stroke-width="1" points="1051,467 1071,467 "/>
 </svg>

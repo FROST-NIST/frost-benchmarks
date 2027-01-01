@@ -273,15 +273,10 @@ t
 </text>
 <polyline fill="none" opacity="1" stroke="#000000" stroke-width="1" points="1259,880 1259,885 "/>
 <polyline fill="none" opacity="1" stroke="#FF0000" stroke-width="1" points="120,767 154,745 212,709 271,673 329,637 387,600 445,564 503,528 561,491 619,455 677,418 735,383 794,347 852,309 910,273 968,237 1026,200 1084,164 1142,128 1200,91 1259,54 "/>
-<polyline fill="none" opacity="1" stroke="#0000FF" stroke-width="1" points="120,867 154,863 212,856 271,849 329,842 387,836 445,829 503,822 561,815 619,809 677,801 735,795 794,788 852,781 910,773 968,767 1026,760 1084,753 1142,747 1200,740 1259,733 "/>
-<rect x="1068" y="436" width="187" height="61" opacity="0.8" fill="#FFFFFF" stroke="none"/>
-<rect x="1068" y="436" width="187" height="61" opacity="1" fill="none" stroke="#000000"/>
-<text x="1108" y="446" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
-ed448, c5.xlarge
+<rect x="1041" y="449" width="214" height="36" opacity="0.8" fill="#FFFFFF" stroke="none"/>
+<rect x="1041" y="449" width="214" height="36" opacity="1" fill="none" stroke="#000000"/>
+<text x="1081" y="459" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
+Edwards448, c5.xlarge
 </text>
-<text x="1108" y="471" dy="0.76em" text-anchor="start" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
-ed25519, c5.xlarge
-</text>
-<polyline fill="none" opacity="1" stroke="#FF0000" stroke-width="1" points="1078,454 1098,454 "/>
-<polyline fill="none" opacity="1" stroke="#0000FF" stroke-width="1" points="1078,479 1098,479 "/>
+<polyline fill="none" opacity="1" stroke="#FF0000" stroke-width="1" points="1051,467 1071,467 "/>
 </svg>

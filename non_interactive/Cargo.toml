@@ -10,7 +10,6 @@ license = "MIT"
 rand_core = "0.6"
 
 nist_frost = { package = "frost-core", path = "../frost-reference-impl/frost-core" }
-nist_frost_ed25519 = { package = "frost-ed25519", path = "../frost-reference-impl/frost-ed25519" }
 nist_frost_ed448 = { package = "frost-ed448", path = "../frost-reference-impl/frost-ed448" }
 
 plotters = { version = "0.3", features = ["line_series"] }

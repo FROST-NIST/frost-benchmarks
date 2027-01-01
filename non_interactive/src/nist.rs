@@ -1,5 +1,4 @@
 pub type Ed448 = ZcashFrost<nist_frost_ed448::Ed448Shake256>;
-pub type Ed25519 = ZcashFrost<nist_frost_ed25519::Ed25519Sha512>;
 
 pub struct ZcashFrost<C: nist_frost::Ciphersuite>(core::marker::PhantomData<C>);
 

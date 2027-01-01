@@ -115,9 +115,9 @@ fn make_commit_tex(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
     eprintln!("Make commit tex");
     const OUT: &str = "results/commit.tex";
 
-    if benchmarks_results.len() != 2 {
+    if benchmarks_results.len() != 1 {
         eprintln!(
-            "- unexpected amount of benchmark data: {} != 2; skipping",
+            "- unexpected amount of benchmark data: {} != 1; skipping",
             benchmarks_results.len(),
         );
         return Ok(());
@@ -128,17 +128,10 @@ fn make_commit_tex(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
     use std::io::Write;
     writeln!(
         &mut f,
-        "\\textbf{{{:.1}{}}} for {},",
+        "\\textbf{{{:.1}{}}} for {}.",
         benchmarks_results[0].mean.estimate,
         benchmarks_results[0].mean.unit,
         transform_id(&benchmarks_results[0].id),
-    )?;
-    writeln!(
-        &mut f,
-        "and \\textbf{{{:.1}{}}} for {} curve.",
-        benchmarks_results[1].mean.estimate,
-        benchmarks_results[1].mean.unit,
-        transform_id(&benchmarks_results[1].id),
     )?;
 
     Ok(())
@@ -148,9 +141,9 @@ fn make_commit_csv(benchmarks_results: &[BenchmarkComplete]) -> Result<()> {
     eprintln!("Make commit tex");
     const OUT: &str = "results/commit.csv";
 
-    if benchmarks_results.len() != 2 {
+    if benchmarks_results.len() != 1 {
         eprintln!(
-            "- unexpected amount of benchmark data: {} != 2; skipping",
+            "- unexpected amount of benchmark data: {} != 1; skipping",
             benchmarks_results.len(),
         );
         return Ok(());
@@ -427,8 +420,6 @@ fn make_table(results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
             let key = match (r.id.curve.as_str(), r.id.backend.as_str()) {
                 ("ed448", "nist") => "ed448",
                 ("ed448", "nist-deviant") => "ed448 (deviant)",
-                ("ed25519", "nist") => "ed25519",
-                ("ed25519", "nist-deviant") => "ed25519 (deviant)",
                 x => anyhow::bail!("unexpected curve-backend: {x:?}"),
             };
             columns.entry(key).or_default().push(r);
@@ -451,18 +442,6 @@ fn make_table(results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
         .context("ed448 t=100 not found")?
         .clone();
     let ed448_t100 = prettify_unit(ed448_t100.mean.estimate, ed448_t100.mean.unit);
-    let ed25519_t2 = columns["ed25519"]
-        .iter()
-        .find(|x| x.id.t == 2)
-        .context("ed25519 t=2 not found")?
-        .clone();
-    let ed25519_t2 = prettify_unit(ed25519_t2.mean.estimate, ed25519_t2.mean.unit);
-    let ed25519_t100 = columns["ed25519"]
-        .iter()
-        .find(|x| x.id.t == 100)
-        .context("ed25519 t=100 not found")?
-        .clone();
-    let ed25519_t100 = prettify_unit(ed25519_t100.mean.estimate, ed25519_t100.mean.unit);
     // table values - iterator of iterators, transposed `columns`
     let len = columns["ed448"].len();
     let table = (0..len).map(|i| {
@@ -487,18 +466,6 @@ fn make_table(results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
         &mut f,
         "  to \\textbf{{{:.1}{}}} for $t=100$",
         ed448_t100.0, ed448_t100.1
-    )?;
-    writeln!(&mut f, "\\item")?;
-    writeln!(&mut f, "  For Edwards25519 curve,")?;
-    writeln!(
-        &mut f,
-        "  from \\textbf{{{:.1}{}}} for $t=2$",
-        ed25519_t2.0, ed25519_t2.1
-    )?;
-    writeln!(
-        &mut f,
-        "  to \\textbf{{{:.1}{}}} for $t=100$",
-        ed25519_t100.0, ed25519_t100.1
     )?;
     writeln!(&mut f, "\\end{{itemize}}")?;
 
@@ -547,8 +514,6 @@ fn make_csv(results: Vec<BenchmarkComplete<BenchmarkId>>) -> Result<()> {
         let key = match (r.id.curve.as_str(), r.id.backend.as_str()) {
             ("ed448", "nist") => "ed448",
             ("ed448", "nist-deviant") => "ed448_deviant",
-            ("ed25519", "nist") => "ed25519",
-            ("ed25519", "nist-deviant") => "ed25519_deviant",
             x => anyhow::bail!("unexpected curve-backend: {x:?}"),
         };
         columns.entry(key).or_default().push(r);
@@ -716,9 +681,7 @@ fn main() -> Result<()> {
 
 fn transform_id(s: &str) -> &str {
     match s {
-        "ed25519" => "Edwards25519",
         "ed448" => "Edwards448",
-        "ed25519 (deviant)" => "Edwards25519 (deviant)",
         "ed448 (deviant)" => "Edwards448 (deviant)",
         other => other,
     }

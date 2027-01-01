@@ -139,14 +139,9 @@ Protocol
 </text>
 <polyline fill="none" opacity="1" stroke="#000000" stroke-width="1" points="59,70 64,70 "/>
 <polyline fill="none" opacity="1" stroke="#000000" stroke-width="1" points="65,895 1274,895 "/>
-<text x="367" y="905" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
-&quot;ed25519&quot;
-</text>
-<polyline fill="none" opacity="1" stroke="#000000" stroke-width="1" points="367,895 367,900 "/>
-<text x="971" y="905" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
+<text x="604" y="905" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="16.129032258064516" opacity="1" fill="#000000">
 &quot;ed448&quot;
 </text>
-<polyline fill="none" opacity="1" stroke="#000000" stroke-width="1" points="971,895 971,900 "/>
-<rect x="70" y="824" width="594" height="70" opacity="0.5" fill="#FF0000" stroke="none"/>
-<rect x="674" y="39" width="595" height="855" opacity="0.5" fill="#FF0000" stroke="none"/>
+<polyline fill="none" opacity="1" stroke="#000000" stroke-width="1" points="604,895 604,900 "/>
+<rect x="70" y="39" width="1199" height="855" opacity="0.5" fill="#FF0000" stroke="none"/>
 </svg>
